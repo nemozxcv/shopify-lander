@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { LockKeyhole, LoaderCircle } from "lucide-react";
 
 export function LoginClient({
@@ -59,9 +60,9 @@ export function LoginClient({
             Production editor access is disabled because the authentication environment variables are missing or invalid. Configure <code>EDITOR_ACCESS_PASSWORD</code> (16+ characters) and <code>EDITOR_SESSION_SECRET</code> (32+ characters), then restart the application.
           </div>
         ) : authDisabled ? (
-          <a href="/" className="mt-6 block rounded-lg bg-emerald-400 px-4 py-3 text-center text-sm font-semibold text-zinc-950 hover:bg-emerald-300">
+          <Link href="/" className="mt-6 block rounded-lg bg-emerald-400 px-4 py-3 text-center text-sm font-semibold text-zinc-950 hover:bg-emerald-300">
             Continue to editor
-          </a>
+          </Link>
         ) : (
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
             <label className="block text-sm font-medium text-zinc-200" htmlFor="password">Access password</label>
