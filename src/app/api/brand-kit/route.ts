@@ -1,16 +1,27 @@
 import { NextResponse } from "next/server";
+import { isEditorRequestAuthorized, isSameOriginRequest } from "@/lib/editor-auth";
 import {
   getBrandKit,
   saveBrandKit,
   type BrandKitConfig,
 } from "@/lib/brand-kit";
 
-export async function GET() {
+export async function GET(request: Request) {
+  if (!isEditorRequestAuthorized(request)) {
+    return NextResponse.json({ error: "Editor authentication required." }, { status: 401 });
+  }
   const kit = await getBrandKit();
   return NextResponse.json({ kit });
 }
 
 export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 });
+  }
+
+  if (!isEditorRequestAuthorized(request)) {
+    return NextResponse.json({ error: "Editor authentication required." }, { status: 401 });
+  }
   try {
     const raw = (await request.json()) as
       | Partial<BrandKitConfig>

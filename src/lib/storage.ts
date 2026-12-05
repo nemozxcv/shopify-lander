@@ -67,18 +67,39 @@ function getStoreDomain(): string {
   return raw || "default";
 }
 
-function getFallbackDir(): string {
-  return path.join(process.cwd(), ".data", "pages");
+function safeStoreKey(storeDomain: string): string {
+  return storeDomain.toLowerCase().replace(/[^a-z0-9.-]+/g, "_") || "default";
 }
 
-function getFallbackFilePath(slug: string): string {
-  return path.join(getFallbackDir(), `${slug}.json`);
+function getFallbackDir(storeDomain: string): string {
+  return path.join(process.cwd(), ".data", "pages", safeStoreKey(storeDomain));
 }
 
-async function readFallbackRecord(slug: string): Promise<FallbackRecord | null> {
+function getFallbackFilePath(storeDomain: string, slug: string): string {
+  return path.join(getFallbackDir(storeDomain), `${slug}.json`);
+}
+
+function getLegacyFallbackFilePath(slug: string): string {
+  return path.join(process.cwd(), ".data", "pages", `${slug}.json`);
+}
+
+async function readFallbackRecord(
+  storeDomain: string,
+  slug: string
+): Promise<FallbackRecord | null> {
   const mem = getMemoryStore();
+  const memoryKey = `${storeDomain}:${slug}`;
   try {
-    const raw = await fs.readFile(getFallbackFilePath(slug), "utf8");
+    let raw: string;
+    let cameFromLegacy = false;
+    try {
+      raw = await fs.readFile(getFallbackFilePath(storeDomain, slug), "utf8");
+    } catch {
+      const legacyStoreDomain = process.env.LEGACY_FALLBACK_STORE_DOMAIN?.trim().toLowerCase();
+      if (!legacyStoreDomain || legacyStoreDomain !== storeDomain) throw new Error("Legacy fallback migration is not enabled for this store.");
+      raw = await fs.readFile(getLegacyFallbackFilePath(slug), "utf8");
+      cameFromLegacy = true;
+    }
     const parsed = JSON.parse(raw) as Partial<FallbackRecord> & Data;
     if (parsed && "draftData" in parsed && parsed.draftData) {
       const record: FallbackRecord = {
@@ -90,7 +111,8 @@ async function readFallbackRecord(slug: string): Promise<FallbackRecord | null> 
         updatedAt: parsed.updatedAt || new Date().toISOString(),
         publishedAt: parsed.publishedAt ?? null,
       };
-      mem.set(slug, record);
+      if (cameFromLegacy) await writeFallbackRecord(storeDomain, record);
+      else mem.set(memoryKey, record);
       return record;
     }
     if (parsed && Array.isArray(parsed.content)) {
@@ -103,21 +125,25 @@ async function readFallbackRecord(slug: string): Promise<FallbackRecord | null> 
         updatedAt: new Date().toISOString(),
         publishedAt: new Date().toISOString(),
       };
-      mem.set(slug, record);
+      if (cameFromLegacy) await writeFallbackRecord(storeDomain, record);
+      else mem.set(memoryKey, record);
       return record;
     }
   } catch {
     // Fall through to memory store
   }
-  return mem.get(slug) ?? null;
+  return mem.get(memoryKey) ?? null;
 }
 
-async function writeFallbackRecord(record: FallbackRecord): Promise<void> {
-  getMemoryStore().set(record.slug, record);
+async function writeFallbackRecord(
+  storeDomain: string,
+  record: FallbackRecord
+): Promise<void> {
+  getMemoryStore().set(`${storeDomain}:${record.slug}`, record);
   try {
-    await fs.mkdir(getFallbackDir(), { recursive: true });
+    await fs.mkdir(getFallbackDir(storeDomain), { recursive: true });
     await fs.writeFile(
-      getFallbackFilePath(record.slug),
+      getFallbackFilePath(storeDomain, record.slug),
       JSON.stringify(record, null, 2),
       "utf8"
     );
@@ -214,8 +240,8 @@ async function recordRevision(
       data,
       createdAt: new Date(),
     });
-  } catch {
-    // Ignore revision write failures when DB is not provisioned yet
+  } catch (error) {
+    throw new Error("Could not record page revision.", { cause: error });
   }
 }
 
@@ -245,12 +271,13 @@ export async function getPageData(slug: string): Promise<Data | null> {
       if (row) {
         return row.draftData ?? row.publishedData ?? row.data ?? null;
       }
-    } catch {
-      // Fall through to local/memory fallback
+      return null;
+    } catch (error) {
+      throw new Error("Database read failed; refusing to serve potentially stale fallback data.", { cause: error });
     }
   }
 
-  const fb = await readFallbackRecord(safeSlug);
+  const fb = await readFallbackRecord(getStoreDomain(), safeSlug);
   return fb ? fb.draftData ?? fb.publishedData : null;
 }
 
@@ -296,12 +323,13 @@ export async function getPublishedPageData(
         }
         return { data: null, isDraftPreview: false };
       }
-    } catch {
-      // Fall through to local/memory fallback
+      return { data: null, isDraftPreview: false };
+    } catch (error) {
+      throw new Error("Database read failed; refusing to serve potentially stale fallback data.", { cause: error });
     }
   }
 
-  const fb = await readFallbackRecord(safeSlug);
+  const fb = await readFallbackRecord(getStoreDomain(), safeSlug);
   if (!fb) return { data: null, isDraftPreview: false };
   if (options?.preview) {
     return { data: fb.draftData ?? fb.publishedData, isDraftPreview: true };
@@ -320,10 +348,10 @@ export async function saveDraftPageData(
 
   const title = extractPageTitle(data, safeSlug);
   const nowIso = new Date().toISOString();
+  const storeDomain = getStoreDomain();
 
   if (hasRealDatabaseUrl()) {
     try {
-      const storeDomain = getStoreDomain();
       const blockCount = countBlocks(data);
       const now = new Date();
 
@@ -370,13 +398,13 @@ export async function saveDraftPageData(
 
       await recordRevision(storeDomain, safeSlug, "draft", title, data);
       return;
-    } catch {
-      // Fall through to fallback store
+    } catch (error) {
+      throw new Error("Database write failed; refusing to write to a separate fallback store.", { cause: error });
     }
   }
 
-  const existingFb = await readFallbackRecord(safeSlug);
-  await writeFallbackRecord({
+  const existingFb = await readFallbackRecord(getStoreDomain(), safeSlug);
+  await writeFallbackRecord(storeDomain, {
     slug: safeSlug,
     title,
     status: existingFb?.status ?? "draft",
@@ -398,10 +426,10 @@ export async function publishPageData(
 
   const title = extractPageTitle(data, safeSlug);
   const nowIso = new Date().toISOString();
+  const storeDomain = getStoreDomain();
 
   if (hasRealDatabaseUrl()) {
     try {
-      const storeDomain = getStoreDomain();
       const blockCount = countBlocks(data);
       const now = new Date();
 
@@ -435,12 +463,12 @@ export async function publishPageData(
 
       await recordRevision(storeDomain, safeSlug, "publish", title, data);
       return;
-    } catch {
-      // Fall through to fallback store
+    } catch (error) {
+      throw new Error("Database write failed; refusing to write to a separate fallback store.", { cause: error });
     }
   }
 
-  await writeFallbackRecord({
+  await writeFallbackRecord(storeDomain, {
     slug: safeSlug,
     title,
     status: "published",
@@ -490,8 +518,8 @@ export async function listPageRevisions(
       title: r.title,
       createdAt: r.createdAt.toISOString(),
     }));
-  } catch {
-    return [];
+  } catch (error) {
+    throw new Error("Could not load page revision history.", { cause: error });
   }
 }
 
@@ -547,16 +575,23 @@ export async function deletePageData(slug: string): Promise<void> {
   const safeSlug = sanitizeSlug(slug);
   if (!safeSlug) return;
 
-  getMemoryStore().delete(safeSlug);
-  try {
-    await fs.unlink(getFallbackFilePath(safeSlug));
-  } catch {
-    // Ignore missing fallback file
+  const storeDomain = getStoreDomain();
+  getMemoryStore().delete(`${storeDomain}:${safeSlug}`);
+  const fallbackPaths = [getFallbackFilePath(storeDomain, safeSlug)];
+  const legacyStoreDomain = process.env.LEGACY_FALLBACK_STORE_DOMAIN?.trim().toLowerCase();
+  if (legacyStoreDomain && legacyStoreDomain === storeDomain) {
+    fallbackPaths.push(getLegacyFallbackFilePath(safeSlug));
+  }
+  for (const filePath of fallbackPaths) {
+    try {
+      await fs.unlink(filePath);
+    } catch {
+      // Ignore missing fallback files.
+    }
   }
 
   if (!hasRealDatabaseUrl()) return;
   try {
-    const storeDomain = getStoreDomain();
     await db
       .delete(pageRevisions)
       .where(
@@ -573,8 +608,8 @@ export async function deletePageData(slug: string): Promise<void> {
           eq(landingPages.slug, safeSlug)
         )
       );
-  } catch {
-    // Ignore DB errors when DB is not provisioned yet
+  } catch (error) {
+    throw new Error("Database delete failed.", { cause: error });
   }
 }
 
@@ -616,21 +651,23 @@ export async function listPages(): Promise<PageSummary[]> {
           publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
         };
       });
-    } catch {
-      // Fall through to fallback store
+    } catch (error) {
+      throw new Error("Database page listing failed; refusing to show fallback data.", { cause: error });
     }
   }
 
   const results: PageSummary[] = [];
+  const storeDomain = getStoreDomain();
   const seen = new Set<string>();
+  const directory = getFallbackDir(storeDomain);
 
   try {
-    await fs.mkdir(getFallbackDir(), { recursive: true });
-    const files = await fs.readdir(getFallbackDir());
+    await fs.mkdir(directory, { recursive: true });
+    const files = await fs.readdir(directory);
     for (const file of files) {
       if (!file.endsWith(".json")) continue;
       const slug = file.replace(/\.json$/, "");
-      const rec = await readFallbackRecord(slug);
+      const rec = await readFallbackRecord(storeDomain, slug);
       if (!rec) continue;
       seen.add(slug);
       results.push({
@@ -645,11 +682,40 @@ export async function listPages(): Promise<PageSummary[]> {
         publishedAt: rec.publishedAt,
       });
     }
-  } catch {
-    // Ignore directory read errors
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
 
-  for (const [slug, rec] of getMemoryStore().entries()) {
+  const legacyStoreDomain = process.env.LEGACY_FALLBACK_STORE_DOMAIN?.trim().toLowerCase();
+  if (legacyStoreDomain && legacyStoreDomain === storeDomain) {
+    const legacyDirectory = path.join(process.cwd(), ".data", "pages");
+    try {
+      const legacyFiles = await fs.readdir(legacyDirectory);
+      for (const file of legacyFiles) {
+        if (!file.endsWith(".json")) continue;
+        const slug = file.replace(/\.json$/, "");
+        if (seen.has(slug)) continue;
+        const record = await readFallbackRecord(storeDomain, slug);
+        if (!record) continue;
+        seen.add(slug);
+        results.push({
+          slug: record.slug,
+          title: record.title,
+          status: record.status,
+          hasDraftChanges: JSON.stringify(record.draftData ?? {}) !== JSON.stringify(record.publishedData ?? {}),
+          blockCount: countBlocks(record.draftData ?? record.publishedData ?? { content: [], root: {} }),
+          updatedAt: record.updatedAt,
+          publishedAt: record.publishedAt,
+        });
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
+
+  for (const [key, rec] of getMemoryStore().entries()) {
+    if (!key.startsWith(`${storeDomain}:`)) continue;
+    const slug = key.slice(storeDomain.length + 1);
     if (seen.has(slug)) continue;
     results.push({
       slug: rec.slug,

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { LivePageEditBar } from "@/components/LivePageEditBar";
+import { hasEditorSession } from "@/lib/editor-auth";
 import { getBrandKit, resolveBrandKitCssVars } from "@/lib/brand-kit";
 import {
   extractSeoMetadata,
@@ -20,13 +22,14 @@ export async function generateMetadata({
 }: PublishedPageProps): Promise<Metadata> {
   const { slug } = await params;
   const { preview } = await searchParams;
+  const canPreviewDraft = preview === "1" && (await hasEditorSession());
   const safeSlug = sanitizeSlug(slug);
   if (!safeSlug) {
     return { title: "Page Not Found" };
   }
 
   const { data } = await getPublishedPageData(safeSlug, {
-    preview: preview === "1",
+    preview: canPreviewDraft,
   });
   if (!data) {
     return { title: "Page Not Found" };
@@ -52,12 +55,22 @@ export async function generateMetadata({
   };
 }
 
-export default async function PublishedLandingPage({
+export default function PublishedLandingPage(props: PublishedPageProps) {
+  return (
+    <Suspense fallback={null}>
+      <PublishedLandingPageContent {...props} />
+    </Suspense>
+  );
+}
+
+async function PublishedLandingPageContent({
   params,
   searchParams,
 }: PublishedPageProps) {
   const { slug } = await params;
   const { preview } = await searchParams;
+  const editorSession = await hasEditorSession();
+  const canPreviewDraft = preview === "1" && editorSession;
   const safeSlug = sanitizeSlug(slug);
 
   if (!safeSlug) {
@@ -65,7 +78,7 @@ export default async function PublishedLandingPage({
   }
 
   const [{ data, isDraftPreview }, brandKit] = await Promise.all([
-    getPublishedPageData(safeSlug, { preview: preview === "1" }),
+    getPublishedPageData(safeSlug, { preview: canPreviewDraft }),
     getBrandKit(),
   ]);
 
@@ -75,7 +88,7 @@ export default async function PublishedLandingPage({
 
   return (
     <div style={resolveBrandKitCssVars(brandKit)}>
-      <LivePageEditBar slug={safeSlug} />
+      {editorSession && <LivePageEditBar slug={safeSlug} />}
       {isDraftPreview && (
         <div className="bg-amber-500 px-4 py-2 text-center text-xs font-semibold text-neutral-950">
           Draft Preview Mode (?preview=1) — This draft may differ from the live

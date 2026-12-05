@@ -9,7 +9,7 @@ import {
   DEFAULT_BRAND_KIT,
   resolveBrandKitCssVars,
   type BrandKitConfig,
-} from "@/lib/brand-kit";
+} from "@/lib/brand-kit-shared";
 import {
   buildReusableSnapshot,
   instantiateReusableSnapshot,

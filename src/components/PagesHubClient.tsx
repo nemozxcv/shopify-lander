@@ -9,6 +9,7 @@ import {
   ExternalLink,
   FileText,
   Layers,
+  LogOut,
   Pencil,
   Plus,
   Search,
@@ -42,6 +43,7 @@ export function PagesHubClient({
     useState<TemplateId>("dtc-funnel");
   const [searchQuery, setSearchQuery] = useState("");
   const [deletingSlug, setDeletingSlug] = useState<string | null>(null);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const normalizedNewSlug = slugify(newSlugInput);
 
@@ -74,9 +76,20 @@ export function PagesHubClient({
     router.push(buildEditorUrl(finalSlug, templateId));
   }
 
+  async function handleLogout() {
+    setIsLoggingOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } finally {
+      router.replace("/login");
+      router.refresh();
+      setIsLoggingOut(false);
+    }
+  }
+
   async function handleDelete(slug: string) {
     const confirmed = window.confirm(
-      `Delete landing page "${slug}"? This removes its saved JSON file.`
+      `Delete landing page "${slug}" and its saved revision history? This action cannot be undone.`
     );
     if (!confirmed) return;
 
@@ -123,13 +136,24 @@ export function PagesHubClient({
             </div>
           </div>
 
-          <Link
-            href="/editor/new-landing-page"
-            className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 transition"
-          >
-            <Plus className="w-4 h-4" />
-            Quick Blank Page
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/editor/new-landing-page"
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 transition"
+            >
+              <Plus className="w-4 h-4" />
+              Quick Blank Page
+            </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              disabled={isLoggingOut}
+              className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 px-3 py-2.5 text-sm font-medium text-zinc-600 transition hover:border-zinc-400 hover:text-zinc-950 disabled:opacity-50"
+            >
+              <LogOut className="h-4 w-4" />
+              {isLoggingOut ? "Signing out…" : "Sign out"}
+            </button>
+          </div>
         </div>
       </header>
 

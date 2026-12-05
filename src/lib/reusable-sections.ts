@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { db, reusableBlocks, type ReusableBlockSnapshot } from "@/db";
 import {
   buildReusableSnapshot,
@@ -108,8 +108,8 @@ export async function listReusableSections(): Promise<ReusableSectionItem[]> {
         snapshot: row.snapshot,
         createdAt: row.createdAt.toISOString(),
       }));
-    } catch {
-      // Fall through to fallback
+    } catch (error) {
+      throw new Error("Database reusable-section read failed; refusing to serve fallback data.", { cause: error });
     }
   }
 
@@ -148,8 +148,9 @@ export async function saveReusableSection(input: {
           createdAt: inserted.createdAt.toISOString(),
         };
       }
-    } catch {
-      // Fall through to fallback
+      throw new Error("Database did not return the saved reusable section.");
+    } catch (error) {
+      throw new Error("Database reusable-section save failed; refusing to write to fallback storage.", { cause: error });
     }
   }
 
@@ -170,13 +171,20 @@ export async function saveReusableSection(input: {
 export async function deleteReusableSection(id: string): Promise<void> {
   const storeDomain = getStoreDomain();
 
-  if (hasRealDatabaseUrl() && /^\d+$/.test(id)) {
+  if (hasRealDatabaseUrl()) {
+    if (!/^\d+$/.test(id)) return;
     try {
       await db
         .delete(reusableBlocks)
-        .where(eq(reusableBlocks.id, Number(id)));
-    } catch {
-      // Fall through
+        .where(
+          and(
+            eq(reusableBlocks.id, Number(id)),
+            eq(reusableBlocks.storeDomain, storeDomain)
+          )
+        );
+      return;
+    } catch (error) {
+      throw new Error("Database reusable-section delete failed.", { cause: error });
     }
   }
 
