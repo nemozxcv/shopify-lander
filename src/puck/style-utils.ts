@@ -1,171 +1,154 @@
-import type { Fields } from "@measured/puck";
+import type { CSSProperties } from "react";
 
-export interface AdvancedStyleProps {
-  paddingY?: "none" | "sm" | "md" | "lg" | "xl";
-  paddingX?: "none" | "sm" | "md" | "lg";
-  marginY?: "none" | "sm" | "md" | "lg";
-  backgroundColor?: string;
-  textColor?: string;
-  borderRadius?: "none" | "md" | "xl" | "2xl" | "full";
-  shadow?: "none" | "sm" | "md" | "lg";
-  customId?: string;
-  customClass?: string;
-  hideOnMobile?: boolean;
-  hideOnTablet?: boolean;
-  hideOnDesktop?: boolean;
+export type DeviceVisibility =
+  | "all"
+  | "desktop-only"
+  | "mobile-only"
+  | "hide-mobile";
+
+export function getVisibilityClassName(visibility?: DeviceVisibility): string {
+  switch (visibility) {
+    case "desktop-only":
+      return "lander-hide-tablet lander-hide-mobile";
+    case "mobile-only":
+      return "lander-hide-desktop lander-hide-tablet";
+    case "hide-mobile":
+      return "lander-hide-mobile";
+    default:
+      return "";
+  }
 }
 
-export const defaultAdvancedProps: Required<AdvancedStyleProps> = {
-  paddingY: "md",
-  paddingX: "md",
-  marginY: "none",
+export interface CommonBlockStyleProps {
+  backgroundColor?: string;
+  textColor?: string;
+  paddingTop?: number;
+  paddingBottom?: number;
+  paddingLeft?: number;
+  paddingRight?: number;
+  marginTop?: number;
+  marginBottom?: number;
+  borderRadius?: number;
+  maxWidth?: number;
+  customId?: string;
+  customCssId?: string;
+  customClassName?: string;
+  visibility?: DeviceVisibility;
+}
+
+export type AdvancedStyleProps = CommonBlockStyleProps;
+
+export const defaultAdvancedProps: CommonBlockStyleProps = {
+  visibility: "all",
   backgroundColor: "",
   textColor: "",
-  borderRadius: "none",
-  shadow: "none",
+  paddingTop: undefined,
+  paddingBottom: undefined,
+  paddingLeft: undefined,
+  paddingRight: undefined,
+  marginTop: undefined,
+  marginBottom: undefined,
+  borderRadius: undefined,
+  maxWidth: undefined,
   customId: "",
-  customClass: "",
-  hideOnMobile: false,
-  hideOnTablet: false,
-  hideOnDesktop: false,
+  customCssId: "",
+  customClassName: "",
 };
 
-export const advancedFields: Fields<AdvancedStyleProps> = {
-  paddingY: {
-    type: "select",
-    label: "Style: Padding Vertical",
+export const COMMON_STYLE_FIELDS = {
+  visibility: {
+    type: "select" as const,
+    label: "Responsive Visibility",
     options: [
-      { label: "None (0)", value: "none" },
-      { label: "Small (16px)", value: "sm" },
-      { label: "Medium (32px)", value: "md" },
-      { label: "Large (64px)", value: "lg" },
-      { label: "Extra Large (96px)", value: "xl" },
-    ],
-  },
-  paddingX: {
-    type: "select",
-    label: "Style: Padding Horizontal",
-    options: [
-      { label: "None (0)", value: "none" },
-      { label: "Small (16px)", value: "sm" },
-      { label: "Medium (24px)", value: "md" },
-      { label: "Large (48px)", value: "lg" },
-    ],
-  },
-  marginY: {
-    type: "select",
-    label: "Style: Margin Vertical",
-    options: [
-      { label: "None", value: "none" },
-      { label: "Small (16px)", value: "sm" },
-      { label: "Medium (32px)", value: "md" },
-      { label: "Large (64px)", value: "lg" },
+      { label: "Show on All Devices", value: "all" },
+      { label: "Desktop Only (≥1024px)", value: "desktop-only" },
+      { label: "Mobile Only (<768px)", value: "mobile-only" },
+      { label: "Hide on Mobile (<768px)", value: "hide-mobile" },
     ],
   },
   backgroundColor: {
-    type: "text",
-    label: "Style: Background Color (hex/rgb/gradient)",
+    type: "text" as const,
+    label: "Background Color (Hex / CSS)",
   },
   textColor: {
-    type: "text",
-    label: "Style: Text Color (hex)",
+    type: "text" as const,
+    label: "Text Color (Hex / CSS)",
+  },
+  paddingTop: {
+    type: "number" as const,
+    label: "Padding Top (px)",
+  },
+  paddingBottom: {
+    type: "number" as const,
+    label: "Padding Bottom (px)",
+  },
+  marginTop: {
+    type: "number" as const,
+    label: "Margin Top (px)",
+  },
+  marginBottom: {
+    type: "number" as const,
+    label: "Margin Bottom (px)",
   },
   borderRadius: {
-    type: "select",
-    label: "Style: Border Radius",
-    options: [
-      { label: "None", value: "none" },
-      { label: "Medium", value: "md" },
-      { label: "XL", value: "xl" },
-      { label: "2XL", value: "2xl" },
-      { label: "Full / Pill", value: "full" },
-    ],
+    type: "number" as const,
+    label: "Border Radius (px)",
   },
-  shadow: {
-    type: "select",
-    label: "Style: Box Shadow",
-    options: [
-      { label: "None", value: "none" },
-      { label: "Subtle", value: "sm" },
-      { label: "Medium", value: "md" },
-      { label: "Large", value: "lg" },
-    ],
+  customId: {
+    type: "text" as const,
+    label: "Anchor / Element ID",
   },
-  customId: { type: "text", label: "Advanced: HTML Anchor ID (e.g. offer)" },
-  customClass: { type: "text", label: "Advanced: Custom Tailwind/CSS Class" },
-  hideOnMobile: {
-    type: "radio",
-    label: "Advanced: Hide on Mobile",
-    options: [
-      { label: "Show", value: false },
-      { label: "Hide", value: true },
-    ],
-  },
-  hideOnTablet: {
-    type: "radio",
-    label: "Advanced: Hide on Tablet",
-    options: [
-      { label: "Show", value: false },
-      { label: "Hide", value: true },
-    ],
-  },
-  hideOnDesktop: {
-    type: "radio",
-    label: "Advanced: Hide on Desktop",
-    options: [
-      { label: "Show", value: false },
-      { label: "Hide", value: true },
-    ],
+  customClassName: {
+    type: "text" as const,
+    label: "Custom CSS Class",
   },
 };
 
-const padYMap = { none: "py-0", sm: "py-4", md: "py-8", lg: "py-16", xl: "py-24" };
-const padXMap = { none: "px-0", sm: "px-4", md: "px-6", lg: "px-12" };
-const marYMap = { none: "my-0", sm: "my-4", md: "my-8", lg: "my-16" };
-const radMap = {
-  none: "rounded-none",
-  md: "rounded-md",
-  xl: "rounded-xl",
-  "2xl": "rounded-2xl",
-  full: "rounded-full",
-};
-const shadowMap = {
-  none: "",
-  sm: "shadow-sm",
-  md: "shadow-md",
-  lg: "shadow-xl",
-};
+export function resolveBlockStyle(props: CommonBlockStyleProps): CSSProperties {
+  const style: CSSProperties = {};
+  if (props.backgroundColor) style.backgroundColor = props.backgroundColor;
+  if (props.textColor) style.color = props.textColor;
+  if (typeof props.paddingTop === "number") {
+    style.paddingTop = `${props.paddingTop}px`;
+  }
+  if (typeof props.paddingBottom === "number") {
+    style.paddingBottom = `${props.paddingBottom}px`;
+  }
+  if (typeof props.paddingLeft === "number") {
+    style.paddingLeft = `${props.paddingLeft}px`;
+  }
+  if (typeof props.paddingRight === "number") {
+    style.paddingRight = `${props.paddingRight}px`;
+  }
+  if (typeof props.marginTop === "number") {
+    style.marginTop = `${props.marginTop}px`;
+  }
+  if (typeof props.marginBottom === "number") {
+    style.marginBottom = `${props.marginBottom}px`;
+  }
+  if (typeof props.borderRadius === "number") {
+    style.borderRadius = `${props.borderRadius}px`;
+  }
+  if (typeof props.maxWidth === "number" && props.maxWidth > 0) {
+    style.maxWidth = `${props.maxWidth}px`;
+    style.marginLeft = "auto";
+    style.marginRight = "auto";
+  }
+  return style;
+}
 
-export function getAdvancedClasses(props: AdvancedStyleProps): string {
-  const classes = [
-    padYMap[props.paddingY || "none"],
-    padXMap[props.paddingX || "none"],
-    marYMap[props.marginY || "none"],
-    radMap[props.borderRadius || "none"],
-    shadowMap[props.shadow || "none"],
-  ];
-
-  if (props.hideOnMobile) classes.push("hidden md:block");
-  if (props.hideOnTablet) classes.push("md:hidden lg:block");
-  if (props.hideOnDesktop) classes.push("lg:hidden");
-  if (props.customClass) classes.push(props.customClass);
-
-  return classes.filter(Boolean).join(" ");
+export function getAdvancedClasses(
+  props: CommonBlockStyleProps,
+  baseClasses = ""
+): string {
+  const visibility = getVisibilityClassName(props.visibility);
+  const custom =
+    typeof props.customClassName === "string" ? props.customClassName : "";
+  return `${baseClasses} ${visibility} ${custom}`.trim();
 }
 
 export function getAdvancedInlineStyle(
-  props: AdvancedStyleProps
-): React.CSSProperties {
-  const style: React.CSSProperties = {};
-  if (props.backgroundColor) {
-    if (props.backgroundColor.includes("gradient")) {
-      style.background = props.backgroundColor;
-    } else {
-      style.backgroundColor = props.backgroundColor;
-    }
-  }
-  if (props.textColor) {
-    style.color = props.textColor;
-  }
-  return style;
+  props: CommonBlockStyleProps
+): CSSProperties {
+  return resolveBlockStyle(props);
 }

@@ -1,21 +1,38 @@
-import { Suspense } from "react";
 import type { Metadata } from "next";
-import Link from "next/link";
-import { extractSeoMetadata, getPageData, sanitizeSlug } from "@/lib/storage";
+import { notFound } from "next/navigation";
 import { LivePageEditBar } from "@/components/LivePageEditBar";
+import { getBrandKit, resolveBrandKitCssVars } from "@/lib/brand-kit";
+import {
+  extractSeoMetadata,
+  getPublishedPageData,
+  sanitizeSlug,
+} from "@/lib/storage";
 import { PageRenderer } from "./PageRenderer";
+
+interface PublishedPageProps {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ preview?: string }>;
+}
 
 export async function generateMetadata({
   params,
-}: {
-  params: Promise<{ slug: string }>;
-}): Promise<Metadata> {
+  searchParams,
+}: PublishedPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const safeSlug = sanitizeSlug(slug) || slug;
-  const data = await getPageData(safeSlug);
-  const seo = extractSeoMetadata(data, safeSlug);
+  const { preview } = await searchParams;
+  const safeSlug = sanitizeSlug(slug);
+  if (!safeSlug) {
+    return { title: "Page Not Found" };
+  }
 
-  const openGraphImages = seo.ogImage ? [{ url: seo.ogImage }] : undefined;
+  const { data } = await getPublishedPageData(safeSlug, {
+    preview: preview === "1",
+  });
+  if (!data) {
+    return { title: "Page Not Found" };
+  }
+
+  const seo = extractSeoMetadata(data, safeSlug);
 
   return {
     title: seo.title,
@@ -24,61 +41,48 @@ export async function generateMetadata({
       title: seo.title,
       description: seo.description,
       type: "website",
-      url: `/p/${safeSlug}`,
-      images: openGraphImages,
+      ...(seo.ogImage ? { images: [{ url: seo.ogImage }] } : {}),
     },
     twitter: {
       card: seo.ogImage ? "summary_large_image" : "summary",
       title: seo.title,
       description: seo.description,
-      images: seo.ogImage ? [seo.ogImage] : undefined,
+      ...(seo.ogImage ? { images: [seo.ogImage] } : {}),
     },
   };
 }
 
-async function PublishedPageContent({
+export default async function PublishedLandingPage({
   params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
+  searchParams,
+}: PublishedPageProps) {
   const { slug } = await params;
-  const safeSlug = sanitizeSlug(slug) || slug;
-  const data = await getPageData(safeSlug);
+  const { preview } = await searchParams;
+  const safeSlug = sanitizeSlug(slug);
+
+  if (!safeSlug) {
+    notFound();
+  }
+
+  const [{ data, isDraftPreview }, brandKit] = await Promise.all([
+    getPublishedPageData(safeSlug, { preview: preview === "1" }),
+    getBrandKit(),
+  ]);
 
   if (!data) {
-    return (
-      <main className="min-h-screen flex flex-col items-center justify-center gap-4 p-8 text-center">
-        <h1 className="text-2xl font-bold">
-          Page &ldquo;{slug}&rdquo; not published yet
-        </h1>
-        <Link
-          href={`/editor/${safeSlug}`}
-          className="rounded-lg bg-zinc-900 text-white px-5 py-2.5 text-sm font-medium"
-        >
-          Open in Visual Editor
-        </Link>
-      </main>
-    );
+    notFound();
   }
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div style={resolveBrandKitCssVars(brandKit)}>
       <LivePageEditBar slug={safeSlug} />
-      <div className="flex-1">
-        <PageRenderer data={data} slug={safeSlug} />
-      </div>
+      {isDraftPreview && (
+        <div className="bg-amber-500 px-4 py-2 text-center text-xs font-semibold text-neutral-950">
+          Draft Preview Mode (?preview=1) — This draft may differ from the live
+          published page.
+        </div>
+      )}
+      <PageRenderer data={data} />
     </div>
-  );
-}
-
-export default function PublicLandingPage({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
-  return (
-    <Suspense fallback={<div className="p-8 text-sm">Loading page...</div>}>
-      <PublishedPageContent params={params} />
-    </Suspense>
   );
 }

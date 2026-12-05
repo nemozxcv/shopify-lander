@@ -1,32 +1,45 @@
-import { Suspense } from "react";
-import { getPageData } from "@/lib/storage";
+import { notFound } from "next/navigation";
+import { getBrandKit } from "@/lib/brand-kit";
+import { listReusableSections } from "@/lib/reusable-sections";
+import type { ReusableSectionItem } from "@/lib/reusable-sections-shared";
+import { getPageData, listPageRevisions, sanitizeSlug } from "@/lib/storage";
 import { getTemplateData } from "@/puck/templates";
 import { EditorClient } from "./EditorClient";
 
-async function EditorLoader({
-  params,
-  searchParams,
-}: {
+interface EditorPageProps {
   params: Promise<{ slug: string }>;
   searchParams: Promise<{ template?: string }>;
-}) {
-  const [{ slug }, resolvedSearch] = await Promise.all([params, searchParams]);
-  const saved = await getPageData(slug);
-  const initialData = saved || getTemplateData(resolvedSearch.template, slug);
-
-  return <EditorClient slug={slug} initialData={initialData} />;
 }
 
-export default function EditorPage({
+export default async function EditorPage({
   params,
   searchParams,
-}: {
-  params: Promise<{ slug: string }>;
-  searchParams: Promise<{ template?: string }>;
-}) {
+}: EditorPageProps) {
+  const { slug } = await params;
+  const { template } = await searchParams;
+  const safeSlug = sanitizeSlug(slug);
+
+  if (!safeSlug) {
+    notFound();
+  }
+
+  const [existingData, revisions, brandKit, reusableSections] =
+    await Promise.all([
+      getPageData(safeSlug),
+      listPageRevisions(safeSlug),
+      getBrandKit(),
+      listReusableSections(),
+    ]);
+
+  const initialData = existingData ?? getTemplateData(template, safeSlug);
+
   return (
-    <Suspense fallback={<div className="p-8 text-sm">Loading editor...</div>}>
-      <EditorLoader params={params} searchParams={searchParams} />
-    </Suspense>
+    <EditorClient
+      slug={safeSlug}
+      initialData={initialData}
+      initialRevisions={revisions}
+      initialBrandKit={brandKit}
+      initialReusableSections={reusableSections as ReusableSectionItem[]}
+    />
   );
 }
