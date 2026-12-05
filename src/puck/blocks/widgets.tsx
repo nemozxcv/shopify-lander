@@ -15,6 +15,7 @@ import {
   type AdvancedStyleProps,
   getAdvancedClasses,
   getAdvancedInlineStyle,
+  getVisibilityClassName,
 } from "../style-utils";
 
 /* ---------- 1. HEADING WIDGET ---------- */
@@ -30,7 +31,7 @@ export function HeadingWidget(props: HeadingWidgetProps) {
   const Tag = props.tag || "h2";
   return (
     <Tag
-      id={props.customId || undefined}
+      id={props.customId || props.customCssId || undefined}
       style={getAdvancedInlineStyle(props)}
       className={`${props.size} ${props.weight} ${props.align} tracking-tight leading-tight ${getAdvancedClasses(props)}`}
     >
@@ -49,7 +50,7 @@ export interface TextWidgetProps extends AdvancedStyleProps {
 export function TextWidget(props: TextWidgetProps) {
   return (
     <div
-      id={props.customId || undefined}
+      id={props.customId || props.customCssId || undefined}
       style={getAdvancedInlineStyle(props)}
       className={`${props.size} ${props.align} leading-relaxed whitespace-pre-line ${getAdvancedClasses(props)}`}
     >
@@ -85,13 +86,13 @@ const btnSizeMap = {
 export function ButtonWidget(props: ButtonWidgetProps) {
   return (
     <div
-      id={props.customId || undefined}
-      className={`flex ${props.align || "justify-start"} ${getAdvancedClasses(props)}`}
+      id={props.customId || props.customCssId || undefined}
+      className={`flex ${props.align || "justify-start"} ${getVisibilityClassName(props.visibility)}`}
     >
       <a
         href={props.href || "#"}
         style={getAdvancedInlineStyle(props)}
-        className={`inline-flex items-center justify-center gap-2 font-semibold transition rounded-xl ${
+        className={`inline-flex items-center justify-center gap-2 font-semibold transition rounded-xl ${getAdvancedClasses(props)} ${
           btnVariantMap[props.variant || "primary"]
         } ${btnSizeMap[props.size || "md"]} ${
           props.fullWidthMobile ? "w-full sm:w-auto" : ""
@@ -129,7 +130,7 @@ export function ImageWidget(props: ImageWidgetProps) {
 
   return (
     <figure
-      id={props.customId || undefined}
+      id={props.customId || props.customCssId || undefined}
       style={getAdvancedInlineStyle(props)}
       className={getAdvancedClasses(props)}
     >
@@ -144,7 +145,7 @@ export function ImageWidget(props: ImageWidgetProps) {
 }
 
 /* ---------- 5. SPACER & DIVIDER WIDGET ---------- */
-export interface SpacerDividerWidgetProps {
+export interface SpacerDividerWidgetProps extends AdvancedStyleProps {
   height: number;
   showDivider: boolean;
   dividerStyle: "border-solid" | "border-dashed" | "border-dotted";
@@ -154,8 +155,9 @@ export interface SpacerDividerWidgetProps {
 export function SpacerDividerWidget(props: SpacerDividerWidgetProps) {
   return (
     <div
-      style={{ height: `${Math.max(4, Number(props.height) || 24)}px` }}
-      className="w-full flex items-center"
+      id={props.customId || props.customCssId || undefined}
+      style={{ height: `${Math.max(4, Number(props.height) || 24)}px`, ...getAdvancedInlineStyle(props) }}
+      className={`w-full flex items-center ${getAdvancedClasses(props)}`}
     >
       {props.showDivider && (
         <hr
@@ -192,7 +194,7 @@ export function IconBoxWidget(props: IconBoxWidgetProps) {
 
   return (
     <div
-      id={props.customId || undefined}
+      id={props.customId || props.customCssId || undefined}
       style={getAdvancedInlineStyle(props)}
       className={`flex ${isLeft ? "flex-row items-start gap-4" : "flex-col items-start gap-3"} ${getAdvancedClasses(props)}`}
     >
@@ -214,7 +216,7 @@ export function IconBoxWidget(props: IconBoxWidgetProps) {
 }
 
 /* ---------- 7. COUNTDOWN / URGENCY BANNER WIDGET ---------- */
-export interface CountdownBannerWidgetProps {
+export interface CountdownBannerWidgetProps extends AdvancedStyleProps {
   badge: string;
   message: string;
   durationMinutes: number;
@@ -241,8 +243,9 @@ export function CountdownBannerWidget(props: CountdownBannerWidgetProps) {
 
   return (
     <div
-      className="w-full py-3 px-4 text-white"
-      style={{ backgroundColor: props.backgroundColor || "#09090b" }}
+      id={props.customId || props.customCssId || undefined}
+      className={`w-full py-3 px-4 text-white ${getAdvancedClasses(props)}`}
+      style={{ backgroundColor: props.backgroundColor || "#09090b", ...getAdvancedInlineStyle(props) }}
     >
       <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-center gap-3 text-sm">
         {props.badge && (
@@ -287,7 +290,7 @@ export function NewsletterFormWidget(props: NewsletterFormWidgetProps) {
 
   return (
     <div
-      id={props.customId || undefined}
+      id={props.customId || props.customCssId || undefined}
       style={getAdvancedInlineStyle(props)}
       className={`border border-zinc-200 bg-zinc-50 p-6 rounded-2xl space-y-4 ${getAdvancedClasses(props)}`}
     >

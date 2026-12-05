@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
+import { getAdvancedClasses, getAdvancedInlineStyle, type AdvancedStyleProps } from "../style-utils";
 
-export interface FaqBlockProps {
+export interface FaqBlockProps extends AdvancedStyleProps {
   heading: string;
   subheading: string;
   q1: string;
@@ -27,6 +28,7 @@ export function FaqBlock({
   a3,
   q4,
   a4,
+  ...styleProps
 }: FaqBlockProps) {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
 
@@ -38,7 +40,11 @@ export function FaqBlock({
   ].filter((item) => item.q.trim() && item.a.trim());
 
   return (
-    <section className="py-16 px-6 bg-zinc-50 text-zinc-900">
+    <section
+      id={styleProps.customId || styleProps.customCssId || undefined}
+      style={getAdvancedInlineStyle(styleProps)}
+      className={`py-16 px-6 bg-zinc-50 text-zinc-900 ${getAdvancedClasses(styleProps)}`}
+    >
       <div className="max-w-3xl mx-auto space-y-8">
         <div className="text-center space-y-2">
           <h2 className="text-3xl font-bold tracking-tight">{heading}</h2>

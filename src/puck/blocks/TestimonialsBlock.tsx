@@ -1,8 +1,9 @@
 "use client";
 
 import { Star } from "lucide-react";
+import { getAdvancedClasses, getAdvancedInlineStyle, type AdvancedStyleProps } from "../style-utils";
 
-export interface TestimonialsBlockProps {
+export interface TestimonialsBlockProps extends AdvancedStyleProps {
   heading: string;
   subheading: string;
   quote1: string;
@@ -28,6 +29,7 @@ export function TestimonialsBlock({
   quote3,
   author3,
   role3,
+  ...styleProps
 }: TestimonialsBlockProps) {
   const cards = [
     { quote: quote1, author: author1, role: role1 },
@@ -36,7 +38,11 @@ export function TestimonialsBlock({
   ].filter((c) => c.quote.trim() && c.author.trim());
 
   return (
-    <section className="py-16 px-6 bg-white text-zinc-900">
+    <section
+      id={styleProps.customId || styleProps.customCssId || undefined}
+      style={getAdvancedInlineStyle(styleProps)}
+      className={`py-16 px-6 bg-white text-zinc-900 ${getAdvancedClasses(styleProps)}`}
+    >
       <div className="max-w-5xl mx-auto space-y-10">
         <div className="text-center space-y-2">
           <h2 className="text-3xl font-bold tracking-tight">{heading}</h2>

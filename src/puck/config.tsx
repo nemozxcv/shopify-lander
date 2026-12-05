@@ -1,8 +1,9 @@
 "use client";
 
-import { DropZone, type Config } from "@measured/puck";
-import type { CSSProperties } from "react";
+import { DropZone, FieldGroup, FieldTab, type Config } from "@puckeditor/core";
+import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { SectionBlock, type SectionBlockProps } from "./blocks/SectionBlock";
+import { ContainerBlock, CONTAINER_CHILD_TYPES, type ContainerBlockProps } from "./blocks/ContainerBlock";
 import { HeroBlock } from "./blocks/HeroBlock";
 import { BuyBoxBlock } from "./blocks/BuyBoxBlock";
 import { TestimonialsBlock } from "./blocks/TestimonialsBlock";
@@ -31,8 +32,11 @@ import type { HeroBlockProps } from "./blocks/HeroBlock";
 import type { BuyBoxBlockProps } from "./blocks/BuyBoxBlock";
 import type { TestimonialsBlockProps } from "./blocks/TestimonialsBlock";
 import type { FaqBlockProps } from "./blocks/FaqBlock";
+import { ColorPickerField } from "./fields/ColorPickerField";
+import { FontSizeField } from "./fields/FontSizeField";
 import {
   COMMON_STYLE_FIELDS,
+  ELEMENTOR_STYLE_FIELDS,
   defaultAdvancedProps,
   getAdvancedClasses,
   resolveBlockStyle,
@@ -85,8 +89,100 @@ interface LegacyColumnBoxProps extends LegacyAdvancedProps {
   columnLabel?: string;
 }
 
+const colorField = (label: string) => ({
+  type: "custom" as const,
+  label,
+  render: ({
+    value,
+    onChange,
+    readOnly,
+  }: {
+    value: unknown;
+    onChange: (value: string) => void;
+    readOnly?: boolean;
+  }) => (
+    <ColorPickerField value={value} onChange={onChange} readOnly={readOnly} />
+  ),
+});
+
+const fontSizeField = {
+  type: "custom" as const,
+  label: "Font Size",
+  render: ({
+    value,
+    onChange,
+    readOnly,
+  }: {
+    value: unknown;
+    onChange: (value: unknown) => void;
+    readOnly?: boolean;
+  }) => <FontSizeField value={value} onChange={onChange} readOnly={readOnly} />,
+};
+
+const ELEMENTOR_STYLE_FIELDS_WITH_COLOR = {
+  elementorStyle: {
+    ...ELEMENTOR_STYLE_FIELDS.elementorStyle,
+    objectFields: {
+      ...ELEMENTOR_STYLE_FIELDS.elementorStyle.objectFields,
+      typography: {
+        ...ELEMENTOR_STYLE_FIELDS.elementorStyle.objectFields.typography,
+        objectFields: {
+          ...ELEMENTOR_STYLE_FIELDS.elementorStyle.objectFields.typography.objectFields,
+          fontSize: fontSizeField,
+          color: colorField("Text Color"),
+        },
+      },
+      background: {
+        ...ELEMENTOR_STYLE_FIELDS.elementorStyle.objectFields.background,
+        objectFields: {
+          ...ELEMENTOR_STYLE_FIELDS.elementorStyle.objectFields.background.objectFields,
+          color: colorField("Background Color"),
+        },
+      },
+      border: {
+        ...ELEMENTOR_STYLE_FIELDS.elementorStyle.objectFields.border,
+        objectFields: {
+          ...ELEMENTOR_STYLE_FIELDS.elementorStyle.objectFields.border.objectFields,
+          color: colorField("Border Color"),
+        },
+      },
+      effects: {
+        ...ELEMENTOR_STYLE_FIELDS.elementorStyle.objectFields.effects,
+        objectFields: {
+          ...ELEMENTOR_STYLE_FIELDS.elementorStyle.objectFields.effects.objectFields,
+          hoverBackgroundColor: colorField("Hover Background Color"),
+          hoverTextColor: colorField("Hover Text Color"),
+        },
+      },
+      responsive: {
+        ...ELEMENTOR_STYLE_FIELDS.elementorStyle.objectFields.responsive,
+        objectFields: {
+          ...ELEMENTOR_STYLE_FIELDS.elementorStyle.objectFields.responsive.objectFields,
+          tablet: {
+            ...ELEMENTOR_STYLE_FIELDS.elementorStyle.objectFields.responsive.objectFields.tablet,
+            objectFields: {
+              ...ELEMENTOR_STYLE_FIELDS.elementorStyle.objectFields.responsive.objectFields.tablet.objectFields,
+              fontSize: fontSizeField,
+            },
+          },
+          mobile: {
+            ...ELEMENTOR_STYLE_FIELDS.elementorStyle.objectFields.responsive.objectFields.mobile,
+            objectFields: {
+              ...ELEMENTOR_STYLE_FIELDS.elementorStyle.objectFields.responsive.objectFields.mobile.objectFields,
+              fontSize: fontSizeField,
+            },
+          },
+        },
+      },
+    },
+  },
+};
+
 const ADVANCED_FIELDS = {
   ...COMMON_STYLE_FIELDS,
+  backgroundColor: colorField("Legacy Background Color"),
+  textColor: colorField("Legacy Text Color"),
+  ...ELEMENTOR_STYLE_FIELDS_WITH_COLOR,
   paddingLeft: { type: "number" as const, label: "Padding Left (px)" },
   paddingRight: { type: "number" as const, label: "Padding Right (px)" },
 };
@@ -206,6 +302,7 @@ function getLegacySectionBackground(props: LegacySectionProps): CSSProperties {
 }
 
 type PuckComponents = {
+  Container: ContainerBlockProps;
   SectionBlock: SectionBlockProps;
   ColumnBlock: ColumnProps;
   HeroBlock: HeroProps;
@@ -227,7 +324,7 @@ type PuckComponents = {
   NewsletterForm: NewsletterFormWidgetProps;
 };
 
-export const puckConfig: Config<PuckComponents> = {
+const basePuckConfig: Config<PuckComponents> = {
   root: {
     fields: {
       title: { type: "text", label: "Page Title" },
@@ -260,7 +357,7 @@ export const puckConfig: Config<PuckComponents> = {
   categories: {
     layout: {
       title: "Layout",
-      components: ["SectionBlock", "ColumnBlock", "Section", "ColumnBox"],
+      components: ["Container", "SectionBlock", "ColumnBlock", "Section", "ColumnBox"],
     },
     basic: {
       title: "Basic",
@@ -280,6 +377,237 @@ export const puckConfig: Config<PuckComponents> = {
     },
   },
   components: {
+    Container: {
+      label: "Container (Flexbox / Grid)",
+      fields: {
+        containerLabel: { type: "text", label: "Container Name" },
+        content: { type: "slot", allow: [...CONTAINER_CHILD_TYPES] },
+        layoutPreset: {
+          type: "select",
+          label: "Layout Preset",
+          options: [
+            { label: "Flex — Row", value: "flex-row" },
+            { label: "Flex — Column", value: "flex-column" },
+            { label: "Centered Stack", value: "centered-stack" },
+            { label: "Grid — 2 Columns", value: "grid-2" },
+            { label: "Grid — 3 Columns", value: "grid-3" },
+            { label: "Grid — 4 Columns", value: "grid-4" },
+          ],
+        },
+        layoutMode: {
+          type: "select",
+          label: "Layout Mode",
+          options: [
+            { label: "Flexbox", value: "flex" },
+            { label: "CSS Grid", value: "grid" },
+          ],
+        },
+        flexDirection: {
+          type: "select",
+          label: "Direction",
+          options: [
+            { label: "Row", value: "row" },
+            { label: "Column", value: "column" },
+            { label: "Row Reverse", value: "row-reverse" },
+            { label: "Column Reverse", value: "column-reverse" },
+          ],
+        },
+        flexWrap: {
+          type: "select",
+          label: "Wrap",
+          options: [
+            { label: "Wrap", value: "wrap" },
+            { label: "No Wrap", value: "nowrap" },
+            { label: "Wrap Reverse", value: "wrap-reverse" },
+          ],
+        },
+        justifyContent: {
+          type: "select",
+          label: "Justify Content",
+          options: [
+            { label: "Start", value: "flex-start" },
+            { label: "Center", value: "center" },
+            { label: "End", value: "flex-end" },
+            { label: "Space Between", value: "space-between" },
+            { label: "Space Around", value: "space-around" },
+            { label: "Space Evenly", value: "space-evenly" },
+          ],
+        },
+        alignItems: {
+          type: "select",
+          label: "Align Items",
+          options: [
+            { label: "Stretch", value: "stretch" },
+            { label: "Start", value: "flex-start" },
+            { label: "Center", value: "center" },
+            { label: "End", value: "flex-end" },
+            { label: "Baseline", value: "baseline" },
+          ],
+        },
+        justifyItems: {
+          type: "select",
+          label: "Grid — Justify Items",
+          options: [
+            { label: "Stretch", value: "stretch" },
+            { label: "Start", value: "start" },
+            { label: "Center", value: "center" },
+            { label: "End", value: "end" },
+          ],
+        },
+        alignContent: {
+          type: "select",
+          label: "Align Content",
+          options: [
+            { label: "Stretch", value: "stretch" },
+            { label: "Start", value: "flex-start" },
+            { label: "Center", value: "center" },
+            { label: "End", value: "flex-end" },
+            { label: "Space Between", value: "space-between" },
+            { label: "Space Around", value: "space-around" },
+          ],
+        },
+        gridAutoFlow: {
+          type: "select",
+          label: "Grid Auto Flow",
+          options: [
+            { label: "Row", value: "row" },
+            { label: "Column", value: "column" },
+            { label: "Row Dense", value: "row dense" },
+            { label: "Column Dense", value: "column dense" },
+          ],
+        },
+        gridAutoRows: { type: "text", label: "Grid Auto Rows", placeholder: "auto, minmax(120px, auto)" },
+        gridColumns: { type: "number", label: "Desktop Columns", min: 1, max: 12 },
+        tabletGridColumns: { type: "number", label: "Tablet Columns", min: 1, max: 12 },
+        mobileGridColumns: { type: "number", label: "Mobile Columns", min: 1, max: 12 },
+        tabletFlexDirection: {
+          type: "select", label: "Tablet Direction",
+          options: [
+            { label: "Row", value: "row" },
+            { label: "Column", value: "column" },
+            { label: "Row Reverse", value: "row-reverse" },
+            { label: "Column Reverse", value: "column-reverse" },
+          ],
+        },
+        mobileFlexDirection: {
+          type: "select", label: "Mobile Direction",
+          options: [
+            { label: "Row", value: "row" },
+            { label: "Column", value: "column" },
+            { label: "Row Reverse", value: "row-reverse" },
+            { label: "Column Reverse", value: "column-reverse" },
+          ],
+        },
+        tabletJustifyContent: {
+          type: "select", label: "Tablet — Justify Content",
+          options: [
+            { label: "Start", value: "flex-start" }, { label: "Center", value: "center" },
+            { label: "End", value: "flex-end" }, { label: "Space Between", value: "space-between" },
+            { label: "Space Around", value: "space-around" }, { label: "Space Evenly", value: "space-evenly" },
+          ],
+        },
+        mobileJustifyContent: {
+          type: "select", label: "Mobile — Justify Content",
+          options: [
+            { label: "Start", value: "flex-start" }, { label: "Center", value: "center" },
+            { label: "End", value: "flex-end" }, { label: "Space Between", value: "space-between" },
+            { label: "Space Around", value: "space-around" }, { label: "Space Evenly", value: "space-evenly" },
+          ],
+        },
+        tabletAlignItems: {
+          type: "select", label: "Tablet — Align Items",
+          options: [
+            { label: "Stretch", value: "stretch" }, { label: "Start", value: "flex-start" },
+            { label: "Center", value: "center" }, { label: "End", value: "flex-end" },
+            { label: "Baseline", value: "baseline" },
+          ],
+        },
+        mobileAlignItems: {
+          type: "select", label: "Mobile — Align Items",
+          options: [
+            { label: "Stretch", value: "stretch" }, { label: "Start", value: "flex-start" },
+            { label: "Center", value: "center" }, { label: "End", value: "flex-end" },
+            { label: "Baseline", value: "baseline" },
+          ],
+        },
+        tabletJustifyItems: {
+          type: "select", label: "Tablet — Grid Justify Items",
+          options: [ { label: "Stretch", value: "stretch" }, { label: "Start", value: "start" }, { label: "Center", value: "center" }, { label: "End", value: "end" } ],
+        },
+        mobileJustifyItems: {
+          type: "select", label: "Mobile — Grid Justify Items",
+          options: [ { label: "Stretch", value: "stretch" }, { label: "Start", value: "start" }, { label: "Center", value: "center" }, { label: "End", value: "end" } ],
+        },
+        tabletAlignContent: {
+          type: "select", label: "Tablet — Align Content",
+          options: [
+            { label: "Stretch", value: "stretch" }, { label: "Start", value: "flex-start" },
+            { label: "Center", value: "center" }, { label: "End", value: "flex-end" },
+            { label: "Space Between", value: "space-between" }, { label: "Space Around", value: "space-around" },
+          ],
+        },
+        mobileAlignContent: {
+          type: "select", label: "Mobile — Align Content",
+          options: [
+            { label: "Stretch", value: "stretch" }, { label: "Start", value: "flex-start" },
+            { label: "Center", value: "center" }, { label: "End", value: "flex-end" },
+            { label: "Space Between", value: "space-between" }, { label: "Space Around", value: "space-around" },
+          ],
+        },
+        tabletFlexWrap: {
+          type: "select", label: "Tablet — Flex Wrap",
+          options: [ { label: "No Wrap", value: "nowrap" }, { label: "Wrap", value: "wrap" }, { label: "Wrap Reverse", value: "wrap-reverse" } ],
+        },
+        mobileFlexWrap: {
+          type: "select", label: "Mobile — Flex Wrap",
+          options: [ { label: "No Wrap", value: "nowrap" }, { label: "Wrap", value: "wrap" }, { label: "Wrap Reverse", value: "wrap-reverse" } ],
+        },
+        tabletGridAutoFlow: {
+          type: "select", label: "Tablet — Grid Auto Flow",
+          options: [ { label: "Row", value: "row" }, { label: "Column", value: "column" }, { label: "Row Dense", value: "row dense" }, { label: "Column Dense", value: "column dense" } ],
+        },
+        mobileGridAutoFlow: {
+          type: "select", label: "Mobile — Grid Auto Flow",
+          options: [ { label: "Row", value: "row" }, { label: "Column", value: "column" }, { label: "Row Dense", value: "row dense" }, { label: "Column Dense", value: "column dense" } ],
+        },
+        tabletRowGap: { type: "number", label: "Tablet — Row Gap (px)", min: 0, max: 500 },
+        tabletColumnGap: { type: "number", label: "Tablet — Column Gap (px)", min: 0, max: 500 },
+        mobileRowGap: { type: "number", label: "Mobile — Row Gap (px)", min: 0, max: 500 },
+        mobileColumnGap: { type: "number", label: "Mobile — Column Gap (px)", min: 0, max: 500 },
+        contentMaxWidth: { type: "number", label: "Desktop Content Max Width (px)", min: 320, max: 2400 },
+        tabletContentMaxWidth: { type: "number", label: "Tablet Content Max Width (px)", min: 320, max: 2400 },
+        mobileContentMaxWidth: { type: "number", label: "Mobile Content Max Width (px)", min: 240, max: 1600 },
+        rowGap: { type: "number", label: "Row Gap (px)", min: 0, max: 500 },
+        columnGap: { type: "number", label: "Column Gap (px)", min: 0, max: 500 },
+        tabletGap: { type: "number", label: "Tablet Gap (px)", min: 0, max: 500 },
+        mobileGap: { type: "number", label: "Mobile Gap (px)", min: 0, max: 500 },
+        contentWidth: {
+          type: "select", label: "Content Width",
+          options: [
+            { label: "Full Width", value: "full" },
+            { label: "Boxed — 1200px", value: "boxed" },
+            { label: "Narrow — 760px", value: "narrow" },
+          ],
+        },
+        minHeight: { type: "number", label: "Minimum Height (px)", min: 0, max: 2000 },
+        ...ADVANCED_FIELDS,
+      },
+      defaultProps: {
+        containerLabel: "Container",
+        layoutPreset: "flex-row",
+        flexWrap: "wrap",
+        contentWidth: "full",
+        alignContent: "stretch",
+        gridAutoFlow: "row",
+        rowGap: 24,
+        columnGap: 24,
+        tabletGap: 20,
+        mobileGap: 16,
+        minHeight: 120,
+        visibility: "all",
+      },
+      render: (props) => <ContainerBlock {...props} />,
+    },
     // Current component names are retained for pages created with the newer editor.
     SectionBlock: {
       label: "Section (Columns)",
@@ -435,7 +763,8 @@ export const puckConfig: Config<PuckComponents> = {
         durationMinutes: { type: "number", label: "Duration (minutes)", min: 1 },
         ctaLabel: { type: "text", label: "CTA Label" },
         ctaHref: { type: "text", label: "CTA URL" },
-        backgroundColor: { type: "text", label: "Background Color" },
+        backgroundColor: colorField("Banner Background Color"),
+        ...ELEMENTOR_STYLE_FIELDS_WITH_COLOR,
       },
       defaultProps: {
         badge: "Limited Offer",
@@ -455,6 +784,7 @@ export const puckConfig: Config<PuckComponents> = {
         subheadline: { type: "textarea", label: "Subheadline" },
         ctaLabel: { type: "text", label: "CTA Label" },
         ctaHref: { type: "text", label: "CTA URL" },
+        ...ELEMENTOR_STYLE_FIELDS_WITH_COLOR,
       },
       defaultProps: {
         badge: "",
@@ -552,7 +882,7 @@ export const puckConfig: Config<PuckComponents> = {
                   <div key={`${id}-column-${index + 1}`} className="min-w-0">
                     <DropZone
                       zone={`${id}:column-${index + 1}`}
-                      allow={["ColumnBox", "Heading", "Text", "Button", "Image", "IconBox", "NewsletterForm", "SpacerDivider"]}
+                      allow={["Container", "ColumnBox", "Heading", "Text", "Button", "Image", "IconBox", "NewsletterForm", "SpacerDivider"]}
                       minEmptyHeight={88}
                       className="min-h-20"
                     />
@@ -589,7 +919,7 @@ export const puckConfig: Config<PuckComponents> = {
             {label && <div className="mb-2 text-xs font-medium opacity-60">{label}</div>}
             <DropZone
               zone={`${String(props.id || "column")}:column-box-content`}
-              allow={["Heading", "Text", "Button", "Image", "IconBox", "NewsletterForm", "SpacerDivider"]}
+              allow={["Container", "Heading", "Text", "Button", "Image", "IconBox", "NewsletterForm", "SpacerDivider"]}
               minEmptyHeight={64}
               className="min-h-16"
             />
@@ -613,6 +943,7 @@ export const puckConfig: Config<PuckComponents> = {
         tier3Label: { type: "text", label: "Tier 3 Label" },
         tier3Qty: { type: "number", label: "Tier 3 Quantity", min: 1 },
         tier3Badge: { type: "text", label: "Tier 3 Badge" },
+        ...ELEMENTOR_STYLE_FIELDS_WITH_COLOR,
       },
       defaultProps: {
         productHandle: "",
@@ -645,6 +976,7 @@ export const puckConfig: Config<PuckComponents> = {
         quote3: { type: "textarea", label: "Review 3" },
         author3: { type: "text", label: "Reviewer 3" },
         role3: { type: "text", label: "Reviewer 3 Detail" },
+        ...ELEMENTOR_STYLE_FIELDS_WITH_COLOR,
       },
       defaultProps: {
         heading: "What Customers Say",
@@ -664,6 +996,7 @@ export const puckConfig: Config<PuckComponents> = {
         q2: { type: "text", label: "Question 2" }, a2: { type: "textarea", label: "Answer 2" },
         q3: { type: "text", label: "Question 3" }, a3: { type: "textarea", label: "Answer 3" },
         q4: { type: "text", label: "Question 4" }, a4: { type: "textarea", label: "Answer 4" },
+        ...ELEMENTOR_STYLE_FIELDS_WITH_COLOR,
       },
       defaultProps: {
         heading: "Frequently Asked Questions",
@@ -735,6 +1068,7 @@ export const puckConfig: Config<PuckComponents> = {
         showDivider: { type: "radio", label: "Show Divider", options: [{ label: "Yes", value: true }, { label: "No", value: false }] },
         dividerStyle: { type: "select", label: "Divider Style", options: [{ label: "Solid", value: "border-solid" }, { label: "Dashed", value: "border-dashed" }, { label: "Dotted", value: "border-dotted" }] },
         dividerColor: { type: "text", label: "Divider Color" },
+        ...ELEMENTOR_STYLE_FIELDS_WITH_COLOR,
       },
       defaultProps: { height: 24, showDivider: false, dividerStyle: "border-solid", dividerColor: "#e4e4e7" },
       render: (props) => <SpacerDividerWidget {...props} />,
@@ -746,7 +1080,7 @@ export const puckConfig: Config<PuckComponents> = {
         title: { type: "text", label: "Title" },
         description: { type: "textarea", label: "Description" },
         layout: { type: "select", label: "Layout", options: [{ label: "Stacked", value: "top" }, { label: "Icon Left", value: "left" }] },
-        accentColor: { type: "text", label: "Accent Color" },
+        accentColor: colorField("Icon Accent Color"),
         ...LEGACY_ADVANCED_FIELDS,
       },
       defaultProps: { ...defaultAdvancedProps, icon: "zap", title: "Feature Title", description: "Describe this feature.", layout: "top", accentColor: "#10b981" },
@@ -765,4 +1099,196 @@ export const puckConfig: Config<PuckComponents> = {
       render: (props) => <NewsletterFormWidget {...props} />,
     },
   },
+};
+
+/**
+ * The inspector is organized using Puck 0.24's native field-tab API.
+ * Field data is not changed by this layout; the tabs only rearrange the
+ * existing Puck field controls, preserving every saved component property.
+ */
+type InspectorFieldMap = Record<string, ReactNode>;
+
+const ADVANCED_INSPECTOR_FIELDS = new Set([
+  "visibility",
+  "customId",
+  "customCssId",
+  "customClassName",
+  "editorLabel",
+  "editorHidden",
+  "editorLocked",
+]);
+
+const STYLE_INSPECTOR_FIELDS = new Set([
+  "elementorStyle",
+  "backgroundColor",
+  "textColor",
+  "paddingTop",
+  "paddingRight",
+  "paddingBottom",
+  "paddingLeft",
+  "marginTop",
+  "marginRight",
+  "marginBottom",
+  "marginLeft",
+  "borderRadius",
+  "maxWidth",
+  "paddingX",
+  "paddingY",
+  "fullBleed",
+  "containerWidth",
+  "gap",
+  "verticalAlign",
+  "backgroundImage",
+  "overlayOpacity",
+  "size",
+  "weight",
+  "align",
+  "variant",
+  "aspectRatio",
+  "objectFit",
+  "height",
+  "showDivider",
+  "dividerStyle",
+  "dividerColor",
+  "accentColor",
+  "layout",
+  "fullWidthMobile",
+  "showArrow",
+  "layoutPreset",
+  "layoutMode",
+  "flexDirection",
+  "flexWrap",
+  "justifyContent",
+  "alignItems",
+  "justifyItems",
+  "alignContent",
+  "gridAutoFlow",
+  "gridAutoRows",
+  "tabletJustifyContent",
+  "mobileJustifyContent",
+  "tabletAlignItems",
+  "mobileAlignItems",
+  "tabletJustifyItems",
+  "mobileJustifyItems",
+  "tabletAlignContent",
+  "mobileAlignContent",
+  "tabletFlexWrap",
+  "mobileFlexWrap",
+  "tabletGridAutoFlow",
+  "mobileGridAutoFlow",
+  "contentMaxWidth",
+  "tabletContentMaxWidth",
+  "mobileContentMaxWidth",
+  "gridColumns",
+  "tabletGridColumns",
+  "mobileGridColumns",
+  "tabletFlexDirection",
+  "mobileFlexDirection",
+  "rowGap",
+  "columnGap",
+  "tabletGap",
+  "mobileGap",
+  "tabletRowGap",
+  "tabletColumnGap",
+  "mobileRowGap",
+  "mobileColumnGap",
+  "contentWidth",
+  "minHeight",
+]);
+
+function renderInspectorTabs({ fields }: { fields: InspectorFieldMap }) {
+  const names = Object.keys(fields).filter((name) => name !== "content");
+  const advancedNames = names.filter((name) => ADVANCED_INSPECTOR_FIELDS.has(name));
+  const styleNames = names.filter((name) => STYLE_INSPECTOR_FIELDS.has(name));
+  const contentNames = names.filter(
+    (name) =>
+      !ADVANCED_INSPECTOR_FIELDS.has(name) &&
+      !STYLE_INSPECTOR_FIELDS.has(name)
+  );
+
+  const renderNodes = (fieldNames: string[]) =>
+    fieldNames.map((name) => (
+      <Fragment key={name}>{fields[name]}</Fragment>
+    ));
+
+  return (
+    <>
+      <FieldTab label="Content">
+        <div className="lander-inspector-tab-body">
+          {contentNames.length > 0 ? (
+            <FieldGroup label="Content & data" variant="card" defaultExpanded>
+              {renderNodes(contentNames)}
+            </FieldGroup>
+          ) : (
+            <p className="lander-inspector-empty">This component has no content fields.</p>
+          )}
+        </div>
+      </FieldTab>
+
+      <FieldTab label="Style">
+        <div className="lander-inspector-tab-body">
+          {styleNames.length > 0 ? (
+            <FieldGroup label="Appearance & layout" variant="card" defaultExpanded>
+              {renderNodes(styleNames)}
+            </FieldGroup>
+          ) : (
+            <p className="lander-inspector-empty">No style controls are available for this component.</p>
+          )}
+          <p className="lander-inspector-help">
+            Style changes are stored with this component and appear in the live storefront after publishing.
+          </p>
+        </div>
+      </FieldTab>
+
+      <FieldTab label="Advanced">
+        <div className="lander-inspector-tab-body">
+          {advancedNames.some((name) => ["visibility", "editorHidden", "editorLocked"].includes(name)) ? (
+            <FieldGroup label="Visibility & layer behavior" variant="card" defaultExpanded>
+              {renderNodes(advancedNames.filter((name) => ["visibility", "editorHidden", "editorLocked"].includes(name)))}
+            </FieldGroup>
+          ) : null}
+          {advancedNames.some((name) => ["editorLabel"].includes(name)) ? (
+            <FieldGroup label="Navigator" variant="card" defaultExpanded={false}>
+              {renderNodes(advancedNames.filter((name) => name === "editorLabel"))}
+            </FieldGroup>
+          ) : null}
+          {advancedNames.some((name) => !["visibility", "editorHidden", "editorLocked", "editorLabel"].includes(name)) ? (
+            <FieldGroup label="CSS attributes" variant="card" defaultExpanded>
+              {renderNodes(advancedNames.filter((name) => !["visibility", "editorHidden", "editorLocked", "editorLabel"].includes(name)))}
+            </FieldGroup>
+          ) : null}
+          <FieldGroup label="About advanced settings" variant="card" defaultExpanded={false}>
+            <p className="lander-inspector-help">
+              Element IDs and CSS classes let developers target this component from approved storefront stylesheets.
+            </p>
+          </FieldGroup>
+        </div>
+      </FieldTab>
+    </>
+  );
+}
+
+const componentsWithInspectorTabs = Object.fromEntries(
+  Object.entries(basePuckConfig.components ?? {}).map(([componentName, component]) => [
+    componentName,
+    {
+      ...component,
+      renderFields: renderInspectorTabs,
+      resolvePermissions: ({ props }: { props: Record<string, unknown> }) => {
+        const locked = props.editorLocked === true;
+        return {
+          edit: !locked,
+          drag: !locked,
+          duplicate: !locked,
+          delete: !locked,
+          insert: true,
+        };
+      },
+    },
+  ])
+) as unknown as NonNullable<Config<PuckComponents>["components"]>;
+
+export const puckConfig: Config<PuckComponents> = {
+  ...basePuckConfig,
+  components: componentsWithInspectorTabs,
 };

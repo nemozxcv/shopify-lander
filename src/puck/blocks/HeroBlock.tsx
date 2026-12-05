@@ -1,6 +1,8 @@
 "use client";
 
-export interface HeroBlockProps {
+import { getAdvancedClasses, getAdvancedInlineStyle, type AdvancedStyleProps } from "../style-utils";
+
+export interface HeroBlockProps extends AdvancedStyleProps {
   badge: string;
   headline: string;
   subheadline: string;
@@ -14,9 +16,14 @@ export function HeroBlock({
   subheadline,
   ctaLabel,
   ctaHref,
+  ...styleProps
 }: HeroBlockProps) {
   return (
-    <section className="bg-zinc-950 text-white py-20 px-6">
+    <section
+      id={styleProps.customId || styleProps.customCssId || undefined}
+      style={getAdvancedInlineStyle(styleProps)}
+      className={`bg-zinc-950 text-white py-20 px-6 ${getAdvancedClasses(styleProps)}`}
+    >
       <div className="max-w-4xl mx-auto text-center space-y-6">
         {badge && (
           <span className="inline-block rounded-full bg-emerald-500/15 border border-emerald-500/30 px-4 py-1 text-xs font-semibold tracking-wide text-emerald-300 uppercase">

@@ -1,4 +1,4 @@
-import type { Data } from "@measured/puck";
+import type { Data } from "@puckeditor/core";
 import { defaultAdvancedProps } from "./style-utils";
 
 export type TemplateId = "blank" | "dtc-funnel" | "flash-sale" | "lead-magnet";

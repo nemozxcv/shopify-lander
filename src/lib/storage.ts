@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { and, desc, eq } from "drizzle-orm";
-import type { Data } from "@measured/puck";
+import type { Data } from "@puckeditor/core";
 import { db, landingPages, pageRevisions, type PagePublishStatus } from "@/db";
 
 export interface PageSummary {
@@ -335,6 +335,82 @@ export async function getPublishedPageData(
     return { data: fb.draftData ?? fb.publishedData, isDraftPreview: true };
   }
   return { data: fb.publishedData, isDraftPreview: false };
+}
+
+/**
+ * Creates a new page without ever replacing an existing page with the same slug.
+ * The database unique index and exclusive filesystem write make the check atomic.
+ */
+export async function createPageData(
+  slug: string,
+  data: Data
+): Promise<boolean> {
+  const safeSlug = sanitizeSlug(slug);
+  if (!safeSlug) {
+    throw new Error("Invalid page slug.");
+  }
+
+  const storeDomain = getStoreDomain();
+  const title = extractPageTitle(data, safeSlug);
+  const now = new Date();
+
+  if (hasRealDatabaseUrl()) {
+    try {
+      const inserted = await db
+        .insert(landingPages)
+        .values({
+          storeDomain,
+          slug: safeSlug,
+          title,
+          status: "draft",
+          blockCount: countBlocks(data),
+          draftData: data,
+          publishedData: null,
+          data,
+          publishedAt: null,
+          updatedAt: now,
+        })
+        .onConflictDoNothing({
+          target: [landingPages.storeDomain, landingPages.slug],
+        })
+        .returning({ slug: landingPages.slug });
+
+      return inserted.length > 0;
+    } catch (error) {
+      throw new Error("Database page creation failed.", { cause: error });
+    }
+  }
+
+  const memoryKey = `${storeDomain}:${safeSlug}`;
+  if (getMemoryStore().has(memoryKey)) return false;
+
+  // Also checks the store-specific and explicitly enabled legacy file locations.
+  const existing = await readFallbackRecord(storeDomain, safeSlug);
+  if (existing) return false;
+
+  const record: FallbackRecord = {
+    slug: safeSlug,
+    title,
+    status: "draft",
+    draftData: data,
+    publishedData: null,
+    updatedAt: now.toISOString(),
+    publishedAt: null,
+  };
+
+  await fs.mkdir(getFallbackDir(storeDomain), { recursive: true });
+  try {
+    await fs.writeFile(
+      getFallbackFilePath(storeDomain, safeSlug),
+      JSON.stringify(record, null, 2),
+      { encoding: "utf8", flag: "wx" }
+    );
+    getMemoryStore().set(memoryKey, record);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw new Error("Could not create the new page file.", { cause: error });
+  }
 }
 
 export async function saveDraftPageData(

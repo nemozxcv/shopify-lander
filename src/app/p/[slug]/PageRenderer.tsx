@@ -2,16 +2,22 @@
 
 import { useEffect } from "react";
 import Script from "next/script";
-import { Render, type Data } from "@measured/puck";
+import { Render, type Data } from "@puckeditor/core";
 import { puckConfig } from "@/puck/config";
+import { themePuckConfig } from "@/puck/theme/config";
 import { trackViewContent } from "@/lib/tracking";
+import { StorefrontRuntimeProvider } from "@/puck/storefront/runtime";
 
 export function PageRenderer({
   data,
   slug,
+  headerData,
+  footerData,
 }: {
   data: Data;
   slug?: string;
+  headerData?: Data | null;
+  footerData?: Data | null;
 }) {
   const rootProps = (
     data.root as
@@ -49,7 +55,7 @@ export function PageRenderer({
   }, [metaPixelId, gaMeasurementId, pageName, slug]);
 
   return (
-    <>
+    <StorefrontRuntimeProvider>
       {metaPixelId && (
         <>
           <Script
@@ -82,7 +88,9 @@ export function PageRenderer({
         </>
       )}
 
+      {headerData ? <Render config={themePuckConfig} data={headerData} /> : null}
       <Render config={puckConfig} data={data} />
-    </>
+      {footerData ? <Render config={themePuckConfig} data={footerData} /> : null}
+    </StorefrontRuntimeProvider>
   );
 }

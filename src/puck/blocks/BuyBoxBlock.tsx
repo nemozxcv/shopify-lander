@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { ShoppingBag, CheckCircle2 } from "lucide-react";
 import type { ShopifyProduct } from "@/lib/shopify";
 import { trackInitiateCheckout, trackViewContent } from "@/lib/tracking";
+import { getAdvancedClasses, getAdvancedInlineStyle, type AdvancedStyleProps } from "../style-utils";
+import { useStorefrontRuntime } from "@/puck/storefront/runtime";
 
 export interface BundleTier {
   label: string;
@@ -11,7 +13,7 @@ export interface BundleTier {
   badge?: string;
 }
 
-export interface BuyBoxBlockProps {
+export interface BuyBoxBlockProps extends AdvancedStyleProps {
   productHandle: string;
   buttonText: string;
   guaranteeText: string;
@@ -33,21 +35,28 @@ export interface BuyBoxBlockProps {
   };
 }
 
-export function BuyBoxBlock({
-  productHandle,
-  buttonText,
-  guaranteeText,
-  enableBundles,
-  tier1Label,
-  tier1Qty,
-  tier1Badge,
-  tier2Label,
-  tier2Qty,
-  tier2Badge,
-  tier3Label,
-  tier3Qty,
-  tier3Badge,
-}: BuyBoxBlockProps) {
+export function BuyBoxBlock(props: BuyBoxBlockProps) {
+  const storefrontRuntime = useStorefrontRuntime();
+  const {
+    productHandle,
+    buttonText,
+    guaranteeText,
+    enableBundles,
+    tier1Label,
+    tier1Qty,
+    tier1Badge,
+    tier2Label,
+    tier2Qty,
+    tier2Badge,
+    tier3Label,
+    tier3Qty,
+    tier3Badge,
+  } = props;
+  const sectionProps = {
+    id: props.customId || props.customCssId || "buy-box",
+    style: getAdvancedInlineStyle(props),
+    className: `py-16 px-6 bg-white text-zinc-900 ${getAdvancedClasses(props)}`,
+  };
   const [product, setProduct] = useState<ShopifyProduct | null>(null);
   const [selectedVariantId, setSelectedVariantId] = useState<string>("");
   const [selectedQuantity, setSelectedQuantity] = useState<number>(1);
@@ -175,26 +184,28 @@ export function BuyBoxBlock({
     });
 
     try {
+      if (storefrontRuntime && !storefrontRuntime.previewOnly) {
+        await storefrontRuntime.addToCart(selectedVariantId, effectiveQuantity);
+        setCheckingOut(false);
+        return;
+      }
       const res = await fetch("/api/shopify/cart", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          variantId: selectedVariantId,
-          quantity: effectiveQuantity,
-        }),
+        body: JSON.stringify({ variantId: selectedVariantId, quantity: effectiveQuantity }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Checkout failed");
-      window.location.href = json.checkoutUrl;
+      const json = await res.json() as { cart?: { checkoutUrl?: string }; error?: string };
+      if (!res.ok || !json.cart?.checkoutUrl) throw new Error(json.error || "Could not add this product to the cart.");
+      window.location.assign(json.cart.checkoutUrl);
     } catch (e) {
-      alert(e instanceof Error ? e.message : "Could not start checkout");
+      alert(e instanceof Error ? e.message : "Could not add this product to the cart.");
       setCheckingOut(false);
     }
   }
 
   if (loading) {
     return (
-      <section id="buy-box" className="py-16 px-6 bg-white text-zinc-900">
+      <section {...sectionProps}>
         <div className="max-w-5xl mx-auto p-10 rounded-2xl border border-zinc-200 animate-pulse text-center text-zinc-500">
           Loading live Shopify product...
         </div>
@@ -204,7 +215,7 @@ export function BuyBoxBlock({
 
   if (error || !product) {
     return (
-      <section id="buy-box" className="py-16 px-6 bg-white text-zinc-900">
+      <section {...sectionProps}>
         <div className="max-w-3xl mx-auto p-6 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-sm">
           {error || "Product unavailable."}
         </div>
@@ -213,7 +224,7 @@ export function BuyBoxBlock({
   }
 
   return (
-    <section id="buy-box" className="py-16 px-6 bg-white text-zinc-900">
+    <section {...sectionProps}>
       <div className="max-w-5xl mx-auto grid md:grid-cols-2 gap-10 items-start">
         <div className="rounded-2xl overflow-hidden bg-zinc-100 aspect-square flex items-center justify-center border border-zinc-200">
           {product.featuredImage?.url ? (

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowRight,
   Check,
@@ -10,6 +10,7 @@ import {
   FileText,
   Layers,
   LogOut,
+  Palette,
   Pencil,
   Plus,
   Search,
@@ -28,7 +29,20 @@ function slugify(input: string): string {
 }
 
 function formatIsoDate(iso: string): string {
-  return iso.replace("T", " ").slice(0, 16) + " UTC";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+
+  // Keep server and browser output identical during React hydration.
+  // Do not rely on the host machine's default locale or time zone.
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "Asia/Kolkata",
+  }).format(date);
 }
 
 export function PagesHubClient({
@@ -37,43 +51,127 @@ export function PagesHubClient({
   initialPages: PageSummary[];
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [pages, setPages] = useState<PageSummary[]>(initialPages);
   const [newSlugInput, setNewSlugInput] = useState("");
   const [selectedTemplate, setSelectedTemplate] =
     useState<TemplateId>("dtc-funnel");
   const [searchQuery, setSearchQuery] = useState("");
   const [deletingSlug, setDeletingSlug] = useState<string | null>(null);
+  const [isCreating, setIsCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
+  const refreshPages = useCallback(async () => {
+    try {
+      const response = await fetch("/api/pages", {
+        method: "GET",
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+      });
+      if (!response.ok) return;
+
+      const result = (await response.json()) as {
+        pages?: PageSummary[];
+      };
+      if (Array.isArray(result.pages)) {
+        setPages(result.pages);
+      }
+    } catch {
+      // Keep the last known list visible if a background refresh fails.
+    }
+  }, []);
+
+  // Keep client state in sync when the server component is refreshed.
+  useEffect(() => {
+    setPages(initialPages);
+  }, [initialPages]);
+
+  // The App Router may restore a previously visited dashboard from its client
+  // cache when the merchant returns from the editor. Reload the list on mount
+  // and whenever the dashboard route becomes active again.
+  useEffect(() => {
+    if (pathname === "/") void refreshPages();
+  }, [pathname, refreshPages]);
+
+  useEffect(() => {
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") void refreshPages();
+    };
+    const refreshOnPageShow = () => void refreshPages();
+    const refreshOnHistoryNavigation = () => void refreshPages();
+
+    window.addEventListener("focus", refreshWhenVisible);
+    window.addEventListener("pageshow", refreshOnPageShow);
+    window.addEventListener("popstate", refreshOnHistoryNavigation);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+
+    return () => {
+      window.removeEventListener("focus", refreshWhenVisible);
+      window.removeEventListener("pageshow", refreshOnPageShow);
+      window.removeEventListener("popstate", refreshOnHistoryNavigation);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, [refreshPages]);
+
   const normalizedNewSlug = slugify(newSlugInput);
+  const activeTemplateMeta =
+    PAGE_TEMPLATES.find((template) => template.id === selectedTemplate) ||
+    PAGE_TEMPLATES[0];
 
   function buildEditorUrl(slug: string, templateId: TemplateId): string {
-    if (templateId === "blank") {
-      return `/editor/${slug}`;
-    }
+    if (templateId === "blank") return `/editor/${slug}`;
     return `/editor/${slug}?template=${templateId}`;
   }
 
-  function handleCreatePage(e: React.FormEvent) {
-    e.preventDefault();
-    if (!normalizedNewSlug) return;
-    router.push(buildEditorUrl(normalizedNewSlug, selectedTemplate));
+  async function createPageAndOpen(
+    requestedSlug: string,
+    templateId: TemplateId
+  ) {
+    const baseSlug = slugify(requestedSlug);
+    if (!baseSlug || isCreating) return;
+
+    setIsCreating(true);
+    setCreateError(null);
+
+    try {
+      const response = await fetch("/api/pages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug: baseSlug, templateId }),
+      });
+      const result = (await response.json()) as {
+        slug?: string;
+        error?: string;
+      };
+
+      if (!response.ok || !result.slug) {
+        throw new Error(result.error || "Could not create the page.");
+      }
+
+      // The server atomically reserves a new unique slug. If the requested slug
+      // already exists, it returns an unused slug such as "my-page-2".
+      router.push(buildEditorUrl(result.slug, templateId));
+    } catch (error) {
+      setCreateError(
+        error instanceof Error ? error.message : "Could not create the page. Please try again."
+      );
+    } finally {
+      setIsCreating(false);
+    }
   }
 
-  function handleQuickTemplateLaunch(templateId: TemplateId, defaultSlug: string) {
-    const baseSlug = normalizedNewSlug || defaultSlug;
-    const existingSlugs = new Set(pages.map((p) => p.slug));
+  function handleCreatePage(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!normalizedNewSlug) return;
+    void createPageAndOpen(normalizedNewSlug, selectedTemplate);
+  }
 
-    let finalSlug = baseSlug;
-    if (!normalizedNewSlug && existingSlugs.has(finalSlug)) {
-      let counter = 2;
-      while (existingSlugs.has(`${baseSlug}-${counter}`)) {
-        counter += 1;
-      }
-      finalSlug = `${baseSlug}-${counter}`;
-    }
-
-    router.push(buildEditorUrl(finalSlug, templateId));
+  function handleQuickTemplateLaunch(
+    templateId: TemplateId,
+    defaultSlug: string
+  ) {
+    void createPageAndOpen(normalizedNewSlug || defaultSlug, templateId);
   }
 
   async function handleLogout() {
@@ -95,300 +193,285 @@ export function PagesHubClient({
 
     setDeletingSlug(slug);
     try {
-      const res = await fetch(`/api/pages/${slug}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Delete failed");
-      setPages((prev) => prev.filter((p) => p.slug !== slug));
+      const response = await fetch(`/api/pages/${slug}`, { method: "DELETE" });
+      if (!response.ok) throw new Error("Delete failed");
+      setPages((previous) => previous.filter((page) => page.slug !== slug));
     } catch {
-      alert("Could not delete page. Please try again.");
+      window.alert("Could not delete page. Please try again.");
     } finally {
       setDeletingSlug(null);
     }
   }
 
   const filteredPages = pages.filter((page) => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return true;
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return true;
     return (
-      page.slug.toLowerCase().includes(q) ||
-      page.title.toLowerCase().includes(q)
+      page.slug.toLowerCase().includes(query) ||
+      page.title.toLowerCase().includes(query)
     );
   });
 
-  const activeTemplateMeta =
-    PAGE_TEMPLATES.find((t) => t.id === selectedTemplate) || PAGE_TEMPLATES[0];
-
   return (
-    <div className="min-h-screen bg-zinc-50 text-zinc-900">
-      <header className="border-b border-zinc-200 bg-white">
-        <div className="max-w-6xl mx-auto px-6 py-5 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-zinc-950 text-emerald-400 flex items-center justify-center">
-              <Layers className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold tracking-tight">
-                Shopify Lander Hub
-              </h1>
-              <p className="text-xs text-zinc-500">
-                Headless Shopify Visual Page Builder · {pages.length}{" "}
-                {pages.length === 1 ? "saved page" : "saved pages"}
-              </p>
-            </div>
-          </div>
+    <div className="hub-shell">
+      <div className="hub-background-glow hub-background-glow--one" aria-hidden="true" />
+      <div className="hub-background-glow hub-background-glow--two" aria-hidden="true" />
 
-          <div className="flex items-center gap-2">
-            <Link
-              href="/editor/new-landing-page"
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 transition"
-            >
-              <Plus className="w-4 h-4" />
-              Quick Blank Page
+      <header className="hub-header">
+        <div className="hub-header__inner">
+          <Link href="/" className="hub-brand" aria-label="Shopify Lander Hub home">
+            <span className="hub-brand__mark">
+              <Layers className="h-6 w-6" strokeWidth={2.2} />
+            </span>
+            <span className="hub-brand__copy">
+              <span className="hub-brand__name">Shopify Lander Hub</span>
+              <span className="hub-brand__descriptor">
+                Headless commerce studio
+              </span>
+            </span>
+          </Link>
+
+          <div className="hub-header__actions">
+            <span className="hub-workspace-pill">
+              <span className="hub-status-dot" />
+              Workspace ready
+            </span>
+            <Link href="/theme-builder" className="hub-button hub-button--secondary hub-theme-builder-link">
+              <Palette className="h-4 w-4" />
+              <span>Theme Builder</span>
             </Link>
+            <button
+              type="button"
+              onClick={() => handleQuickTemplateLaunch("blank", "new-landing-page")}
+              disabled={isCreating}
+              className="hub-button hub-button--primary"
+            >
+              <Plus className="h-4 w-4" />
+              <span>{isCreating ? "Creating…" : "Quick blank page"}</span>
+            </button>
             <button
               type="button"
               onClick={handleLogout}
               disabled={isLoggingOut}
-              className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 px-3 py-2.5 text-sm font-medium text-zinc-600 transition hover:border-zinc-400 hover:text-zinc-950 disabled:opacity-50"
+              className="hub-button hub-button--secondary hub-signout"
             >
               <LogOut className="h-4 w-4" />
-              {isLoggingOut ? "Signing out…" : "Sign out"}
+              <span>{isLoggingOut ? "Signing out…" : "Sign out"}</span>
             </button>
           </div>
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-6 py-10 space-y-10">
-        {/* Create New Landing Page + Starter Templates */}
-        <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm space-y-6">
-          <div className="space-y-1">
-            <h2 className="text-base font-semibold">
-              Create a New Landing Page
-            </h2>
-            <p className="text-sm text-zinc-500">
-              Choose a pre-built starter template and enter a URL slug, or click{" "}
-              <span className="font-medium text-zinc-800">Use Template</span> on
-              any card to launch in one click.
+      <main className="hub-main">
+        <section className="hub-welcome" aria-labelledby="hub-welcome-title">
+          <div className="hub-welcome__content">
+            <div className="hub-eyebrow">
+              <Sparkles className="h-3.5 w-3.5" />
+              Your visual commerce workspace
+            </div>
+            <h1 id="hub-welcome-title">
+              Build a storefront that <span>moves business forward.</span>
+            </h1>
+            <p>
+              Design high-converting Shopify experiences with the freedom of a
+              visual builder and the flexibility of headless commerce.
             </p>
+            <div className="hub-welcome__meta">
+              <span><strong>{pages.length}</strong> saved {pages.length === 1 ? "page" : "pages"}</span>
+              <span className="hub-meta-divider" />
+              <span><strong>{PAGE_TEMPLATES.length}</strong> starter templates</span>
+            </div>
+          </div>
+          <div className="hub-welcome__art" aria-hidden="true">
+            <div className="hub-art-orbit hub-art-orbit--outer" />
+            <div className="hub-art-orbit hub-art-orbit--inner" />
+            <div className="hub-art-card hub-art-card--back">
+              <span className="hub-art-card__line hub-art-card__line--short" />
+              <span className="hub-art-card__line" />
+              <span className="hub-art-card__line hub-art-card__line--medium" />
+              <div className="hub-art-card__blocks"><i /><i /><i /></div>
+            </div>
+            <div className="hub-art-card hub-art-card--front">
+              <span className="hub-art-card__badge"><span /> Live canvas</span>
+              <span className="hub-art-card__headline" />
+              <span className="hub-art-card__headline hub-art-card__headline--small" />
+              <span className="hub-art-card__button" />
+            </div>
+            <div className="hub-art-spark hub-art-spark--one">✳</div>
+            <div className="hub-art-spark hub-art-spark--two">✦</div>
+          </div>
+        </section>
+
+        <section className="hub-create-section" aria-labelledby="hub-create-title">
+          <div className="hub-section-heading">
+            <div>
+              <span className="hub-section-kicker">Start with a strong foundation</span>
+              <h2 id="hub-create-title">Create a new landing page</h2>
+              <p>Choose a starting point, then make every detail yours.</p>
+            </div>
+            <span className="hub-template-count">{PAGE_TEMPLATES.length} templates available</span>
           </div>
 
-          <form
-            onSubmit={handleCreatePage}
-            className="flex flex-col sm:flex-row gap-3"
-          >
-            <div className="flex-1 flex items-center rounded-xl border border-zinc-300 bg-zinc-50 px-3.5 focus-within:border-zinc-900 focus-within:bg-white transition">
-              <span className="text-xs font-mono text-zinc-400 select-none mr-1">
-                /p/
-              </span>
+          <form onSubmit={handleCreatePage} className="hub-create-form">
+            <label className="hub-slug-field">
+              <span className="hub-slug-prefix">/p/</span>
               <input
                 type="text"
                 value={newSlugInput}
-                onChange={(e) => setNewSlugInput(e.target.value)}
+                onChange={(event) => setNewSlugInput(event.target.value)}
                 placeholder={activeTemplateMeta.defaultSlug}
-                className="w-full bg-transparent py-3 text-sm text-zinc-900 focus:outline-none"
+                aria-label="Landing page URL slug"
+                autoComplete="off"
+                spellCheck={false}
               />
-            </div>
-
+              {normalizedNewSlug && <span className="hub-slug-valid"><Check className="h-4 w-4" /></span>}
+            </label>
             <button
               type="submit"
-              disabled={!normalizedNewSlug}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-zinc-950 px-6 py-3 text-sm font-semibold text-white hover:bg-zinc-800 disabled:opacity-40 transition cursor-pointer"
+              disabled={!normalizedNewSlug || isCreating}
+              className="hub-button hub-button--create"
             >
-              <Sparkles className="w-4 h-4" />
-              Create with {activeTemplateMeta.name}
+              <Sparkles className="h-4 w-4" />
+              <span>{isCreating ? "Creating page…" : `Create with ${activeTemplateMeta.name}`}</span>
+              <ArrowRight className="h-4 w-4" />
             </button>
           </form>
 
-          {normalizedNewSlug && (
-            <p className="text-xs text-zinc-500 -mt-3">
-              Editor URL:{" "}
-              <code className="font-mono text-zinc-800">
-                {buildEditorUrl(normalizedNewSlug, selectedTemplate)}
-              </code>{" "}
-              · Live URL:{" "}
-              <code className="font-mono text-zinc-800">
-                /p/{normalizedNewSlug}
-              </code>
-            </p>
+          {createError && (
+            <p className="hub-create-error" role="alert">{createError}</p>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            {PAGE_TEMPLATES.map((template) => {
+          {normalizedNewSlug && (
+            <div className="hub-url-preview" aria-live="polite">
+              <span>Editor <code>{buildEditorUrl(normalizedNewSlug, selectedTemplate)}</code></span>
+              <span>Live <code>/p/{normalizedNewSlug}</code></span>
+              <span>Duplicate URLs automatically receive a new suffix.</span>
+            </div>
+          )}
+
+          <div className="hub-template-grid">
+            {PAGE_TEMPLATES.map((template, index) => {
               const isSelected = selectedTemplate === template.id;
               return (
-                <div
+                <article
                   key={template.id}
-                  onClick={() => setSelectedTemplate(template.id)}
-                  className={`rounded-xl border p-4 flex flex-col justify-between gap-4 transition cursor-pointer ${
-                    isSelected
-                      ? "border-zinc-950 bg-zinc-950 text-white shadow-sm"
-                      : "border-zinc-200 bg-zinc-50/70 text-zinc-900 hover:border-zinc-400"
-                  }`}
+                  className={`hub-template-card ${isSelected ? "is-selected" : ""} hub-template-card--${index + 1}`}
                 >
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-                          isSelected
-                            ? "bg-emerald-500 text-zinc-950"
-                            : "bg-emerald-100 text-emerald-800"
-                        }`}
-                      >
-                        {template.badge}
-                      </span>
-                      {isSelected && (
-                        <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-white/15 text-emerald-400">
-                          <Check className="w-3.5 h-3.5" />
-                        </span>
-                      )}
-                    </div>
-
-                    <div>
-                      <h3 className="text-sm font-bold">{template.name}</h3>
-                      <p
-                        className={`text-xs mt-1 leading-relaxed ${
-                          isSelected ? "text-zinc-300" : "text-zinc-600"
-                        }`}
-                      >
-                        {template.description}
-                      </p>
-                    </div>
-
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {template.highlights.map((item) => (
-                        <span
-                          key={item}
-                          className={`rounded-md px-2 py-0.5 text-[10px] font-medium ${
-                            isSelected
-                              ? "bg-white/10 text-zinc-200"
-                              : "bg-white border border-zinc-200 text-zinc-600"
-                          }`}
-                        >
-                          {item}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-
                   <button
                     type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleQuickTemplateLaunch(
-                        template.id,
-                        template.defaultSlug
-                      );
-                    }}
-                    className={`w-full inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition cursor-pointer ${
-                      isSelected
-                        ? "bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
-                        : "bg-white border border-zinc-300 text-zinc-900 hover:bg-zinc-100"
-                    }`}
+                    className="hub-template-card__select"
+                    onClick={() => setSelectedTemplate(template.id)}
+                    aria-pressed={isSelected}
+                    aria-label={`Select ${template.name} template`}
                   >
-                    Use Template
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    <span className="hub-template-card__topline">
+                      <span className="hub-template-badge">{template.badge}</span>
+                      <span className="hub-template-check" aria-hidden="true">
+                        {isSelected ? <Check className="h-3.5 w-3.5" /> : <span className="hub-template-radio" />}
+                      </span>
+                    </span>
+                    <span className="hub-template-card__title">{template.name}</span>
+                    <span className="hub-template-card__description">{template.description}</span>
+                    <span className="hub-template-tags">
+                      {template.highlights.map((item) => (
+                        <span key={item} className="hub-template-tag">{item}</span>
+                      ))}
+                    </span>
                   </button>
-                </div>
+                  <div className="hub-template-card__footer">
+                    <span className="hub-template-card__type">
+                      {template.id === "blank" ? "Start from scratch" : "Starter layout"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleQuickTemplateLaunch(template.id, template.defaultSlug)}
+                      disabled={isCreating}
+                      className="hub-template-launch"
+                    >
+                      Use template <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </article>
               );
             })}
           </div>
         </section>
 
-        {/* Saved Pages Section */}
-        <section className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-bold tracking-tight">
-              Saved Landing Pages
-            </h2>
-
+        <section className="hub-pages-section" aria-labelledby="hub-pages-title">
+          <div className="hub-pages-heading">
+            <div>
+              <span className="hub-section-kicker">Your work, all in one place</span>
+              <h2 id="hub-pages-title">Saved landing pages</h2>
+            </div>
             {pages.length > 0 && (
-              <div className="relative w-full sm:w-64">
-                <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <label className="hub-search-field">
+                <Search className="h-4 w-4" />
                 <input
-                  type="text"
+                  type="search"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Filter by title or slug..."
-                  className="w-full rounded-xl border border-zinc-300 bg-white pl-9 pr-3 py-2 text-sm focus:outline-none focus:border-zinc-900"
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder="Search pages..."
+                  aria-label="Search saved landing pages"
                 />
-              </div>
+                {searchQuery && <span className="hub-search-count">{filteredPages.length}</span>}
+              </label>
             )}
           </div>
 
           {filteredPages.length === 0 ? (
-            <div className="rounded-2xl border-2 border-dashed border-zinc-200 bg-white p-12 text-center space-y-3">
-              <FileText className="w-8 h-8 text-zinc-400 mx-auto" />
-              <div className="space-y-1">
-                <p className="font-semibold text-zinc-800">
-                  {pages.length === 0
-                    ? "No published landing pages yet"
-                    : "No pages match your search"}
-                </p>
-                <p className="text-sm text-zinc-500">
-                  {pages.length === 0
-                    ? "Pick any starter template above to launch your first page in one click."
-                    : "Try a different keyword or clear the search box."}
-                </p>
-              </div>
+            <div className="hub-empty-state">
+              <span className="hub-empty-state__icon"><FileText className="h-6 w-6" /></span>
+              <h3>{pages.length === 0 ? "Your canvas is ready" : "No matching pages"}</h3>
+              <p>
+                {pages.length === 0
+                  ? "Choose a starter template above to create your first storefront experience."
+                  : "Try a different title or URL slug."}
+              </p>
+              {pages.length > 0 && (
+                <button type="button" className="hub-text-button" onClick={() => setSearchQuery("")}>Clear search</button>
+              )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="hub-saved-grid">
               {filteredPages.map((page) => (
-                <div
-                  key={page.slug}
-                  className="rounded-2xl border border-zinc-200 bg-white p-5 flex flex-col justify-between gap-5 hover:border-zinc-300 transition shadow-sm"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="font-semibold text-zinc-900 truncate">
-                        {page.title}
-                      </h3>
-                      <span className="shrink-0 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
-                        {page.blockCount}{" "}
-                        {page.blockCount === 1 ? "block" : "blocks"}
-                      </span>
-                    </div>
-
-                    <p className="text-xs font-mono text-zinc-500 truncate">
-                      /p/{page.slug}
-                    </p>
-                    <p className="text-[11px] text-zinc-400">
-                      Updated {formatIsoDate(page.updatedAt)}
-                    </p>
+                <article key={page.slug} className="hub-saved-card">
+                  <div className="hub-saved-card__top">
+                    <span className="hub-saved-card__icon"><FileText className="h-4 w-4" /></span>
+                    <span className="hub-block-count">{page.blockCount} {page.blockCount === 1 ? "block" : "blocks"}</span>
                   </div>
-
-                  <div className="flex items-center gap-2 pt-3 border-t border-zinc-100">
-                    <Link
-                      href={`/editor/${page.slug}`}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-zinc-950 px-3 py-2 text-xs font-semibold text-white hover:bg-zinc-800 transition"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                      Edit
+                  <div className="hub-saved-card__body">
+                    <h3 title={page.title}>{page.title}</h3>
+                    <p className="hub-saved-card__slug">/p/{page.slug}</p>
+                    <p className="hub-saved-card__updated">Updated {formatIsoDate(page.updatedAt)}</p>
+                  </div>
+                  <div className="hub-saved-card__actions">
+                    <Link href={`/editor/${page.slug}`} className="hub-button hub-button--edit">
+                      <Pencil className="h-3.5 w-3.5" /> Edit
                     </Link>
-
-                    <Link
-                      href={`/p/${page.slug}`}
-                      target="_blank"
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 transition"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      View Live
+                    <Link href={`/p/${page.slug}`} target="_blank" className="hub-button hub-button--view">
+                      <ExternalLink className="h-3.5 w-3.5" /> Live
                     </Link>
-
                     <button
                       type="button"
                       disabled={deletingSlug === page.slug}
-                      onClick={() => handleDelete(page.slug)}
+                      onClick={() => void handleDelete(page.slug)}
                       title={`Delete ${page.slug}`}
-                      className="inline-flex items-center justify-center rounded-lg border border-zinc-200 p-2 text-zinc-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:opacity-40 transition cursor-pointer"
+                      aria-label={`Delete ${page.title}`}
+                      className="hub-icon-button hub-icon-button--danger"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
-                </div>
+                </article>
               ))}
             </div>
           )}
         </section>
+
+        <footer className="hub-footer">
+          <span><Layers className="h-3.5 w-3.5" /> Shopify Lander Hub</span>
+          <span>Visual freedom for modern commerce</span>
+        </footer>
       </main>
     </div>
   );

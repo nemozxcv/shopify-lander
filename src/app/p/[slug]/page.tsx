@@ -10,6 +10,7 @@ import {
   sanitizeSlug,
 } from "@/lib/storage";
 import { PageRenderer } from "./PageRenderer";
+import { getPublishedThemeTemplate } from "@/lib/theme-builder";
 
 interface PublishedPageProps {
   params: Promise<{ slug: string }>;
@@ -77,9 +78,11 @@ async function PublishedLandingPageContent({
     notFound();
   }
 
-  const [{ data, isDraftPreview }, brandKit] = await Promise.all([
+  const [{ data, isDraftPreview }, brandKit, headerData, footerData] = await Promise.all([
     getPublishedPageData(safeSlug, { preview: canPreviewDraft }),
     getBrandKit(),
+    getPublishedThemeTemplate("header"),
+    getPublishedThemeTemplate("footer"),
   ]);
 
   if (!data) {
@@ -95,7 +98,7 @@ async function PublishedLandingPageContent({
           published page.
         </div>
       )}
-      <PageRenderer data={data} />
+      <PageRenderer data={data} slug={safeSlug} headerData={headerData} footerData={footerData} />
     </div>
   );
 }

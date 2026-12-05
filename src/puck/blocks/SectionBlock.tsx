@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import {
-  getVisibilityClassName,
+  getAdvancedClasses,
   resolveBlockStyle,
   type CommonBlockStyleProps,
 } from "@/puck/style-utils";
@@ -15,29 +15,29 @@ export interface SectionBlockProps extends CommonBlockStyleProps {
 }
 
 export function SectionBlock(props: SectionBlockProps) {
-  const visibilityClass = getVisibilityClassName(props.visibility);
-  const customClass =
-    typeof props.customClassName === "string" ? props.customClassName : "";
-
   return (
     <section
-      id={props.customCssId || props.id}
+      id={props.customId || props.customCssId || props.id}
       style={resolveBlockStyle(props)}
-      className={`w-full ${visibilityClass} ${customClass}`.trim()}
+      className={`w-full ${getAdvancedClasses(props)}`}
     >
       <div
         style={{
-          maxWidth: props.fullBleed
-            ? "100%"
-            : "var(--kit-container-max, 1200px)",
           paddingTop:
-            typeof props.paddingTop === "number"
+            typeof props.paddingTop === "number" ||
+            typeof props.elementorStyle?.spacing?.paddingTop === "number"
               ? undefined
               : "var(--kit-section-py, 48px)",
           paddingBottom:
-            typeof props.paddingBottom === "number"
+            typeof props.paddingBottom === "number" ||
+            typeof props.elementorStyle?.spacing?.paddingBottom === "number"
               ? undefined
               : "var(--kit-section-py, 48px)",
+          maxWidth: props.fullBleed
+            ? "100%"
+            : typeof props.elementorStyle?.layout?.maxWidth === "number"
+              ? `${props.elementorStyle.layout.maxWidth}px`
+              : "var(--kit-container-max, 1200px)",
         }}
         className="mx-auto px-4 sm:px-6"
       >

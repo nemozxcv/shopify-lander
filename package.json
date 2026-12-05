@@ -6,10 +6,12 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "db:migrate:theme": "node scripts/apply-theme-migration.mjs",
+    "db:migrate:storefront-templates": "node scripts/apply-storefront-templates-migration.mjs"
   },
   "dependencies": {
-    "@measured/puck": "^0.20.2",
+    "@puckeditor/core": "0.24.2",
     "drizzle-orm": "^0.45.4",
     "lucide-react": "^1.86.0",
     "next": "16.5.0",
